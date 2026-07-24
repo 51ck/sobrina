@@ -102,3 +102,13 @@ export {
   type DayResolutionInput,
   type DayResolutionResult,
 } from "./dayresolution.ts";
+
+export {
+  SessionHub,
+  createCoalescer,
+  SESSION_IDLE_TIMEOUT_MS,
+  SESSION_COALESCE_WINDOW_MS,
+  type Session,
+  type SessionHubOptions,
+  type MemoryRefactorHook,
+} from "./session.ts";
