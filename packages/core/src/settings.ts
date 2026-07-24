@@ -178,6 +178,16 @@ export function getSettings(store: Store, chatId: string): ChatSettings {
   return requireExistingSettings(store, id);
 }
 
+/** All chats' settings (T21 scheduler scan needs to enumerate every chat). */
+export function listAllChatSettings(store: Store): ChatSettings[] {
+  const rows = store.db
+    .query(
+      "SELECT chat_id, reminder_time, deadline_time, timezone, grace_token_n FROM chat_settings",
+    )
+    .all() as SettingsRow[];
+  return rows.map(toSettings);
+}
+
 /**
  * Patch settings for an existing chat. Omitted keys stay unchanged.
  * Rejects invalid times (`HH:MM` or null), IANA timezone, or N &lt; 1.

@@ -19,6 +19,7 @@ export {
   getOrCreateChat,
   getSettings,
   updateSettings,
+  listAllChatSettings,
   ChatNotFoundError,
   InvalidSettingsError,
   DEFAULT_TIMEZONE,
@@ -112,3 +113,13 @@ export {
   type SessionHubOptions,
   type MemoryRefactorHook,
 } from "./session.ts";
+
+export {
+  isReminderDue,
+  isDeadlineDue,
+  dueIntentsForChat,
+  scanDueChats,
+  tick,
+  type WakeKind,
+  type WakeIntent,
+} from "./scheduler.ts";
