@@ -32,6 +32,14 @@ export type ChatSettings = {
   readonly deadlineTime: ClockTime | null;
   readonly timezone: string;
   readonly graceTokenN: number;
+  /**
+   * `"unset" | "pan" | "artemis" | "apollo" | "hestia"` (T25). Raw
+   * string here — same pattern as `timezone` — because the closed
+   * catalog and its validation belong to `character.ts`; the only
+   * writer is `setCharacter`, so this column is always one of those
+   * five values by construction.
+   */
+  readonly character: string;
 };
 
 /** Partial update for {@link updateSettings}. Omitted keys stay unchanged. */
@@ -70,6 +78,7 @@ type SettingsRow = {
   deadline_time: string | null;
   timezone: string;
   grace_token_n: number;
+  character: string;
 };
 
 const HH_MM = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
@@ -81,13 +90,14 @@ function toSettings(row: SettingsRow): ChatSettings {
     deadlineTime: row.deadline_time,
     timezone: row.timezone,
     graceTokenN: row.grace_token_n,
+    character: row.character,
   };
 }
 
 function readSettingsRow(store: Store, chatId: string): ChatSettings | null {
   const row = store.db
     .query(
-      "SELECT chat_id, reminder_time, deadline_time, timezone, grace_token_n FROM chat_settings WHERE chat_id = ?",
+      "SELECT chat_id, reminder_time, deadline_time, timezone, grace_token_n, character FROM chat_settings WHERE chat_id = ?",
     )
     .get(chatId) as SettingsRow | null;
   return row ? toSettings(row) : null;
@@ -178,6 +188,16 @@ export function getSettings(store: Store, chatId: string): ChatSettings {
   return requireExistingSettings(store, id);
 }
 
+/** All chats' settings (T21 scheduler scan needs to enumerate every chat). */
+export function listAllChatSettings(store: Store): ChatSettings[] {
+  const rows = store.db
+    .query(
+      "SELECT chat_id, reminder_time, deadline_time, timezone, grace_token_n, character FROM chat_settings",
+    )
+    .all() as SettingsRow[];
+  return rows.map(toSettings);
+}
+
 /**
  * Patch settings for an existing chat. Omitted keys stay unchanged.
  * Rejects invalid times (`HH:MM` or null), IANA timezone, or N &lt; 1.
@@ -209,6 +229,9 @@ export function updateSettings(
       patch.graceTokenN !== undefined
         ? validateGraceTokenN(patch.graceTokenN)
         : current.graceTokenN,
+    // Character isn't part of this generic patch — setCharacter (T25,
+    // character.ts) is the only writer, with its own catalog validation.
+    character: current.character,
   };
 
   store.db

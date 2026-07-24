@@ -9,5 +9,9 @@
     "typecheck": "tsc --noEmit",
     "test": "bun test"
   },
-  "type": "module"
+  "type": "module",
+  "dependencies": {
+    "@mastra/core": "^1.52.1",
+    "zod": "^4.4.3"
+  }
 }

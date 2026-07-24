@@ -18,28 +18,16 @@ Foundation gives packages, lint/typecheck, env, and `openStore` / migrations. Ph
 6. Grace Token (заморозка) — cap 1; earn / spend / refund (ADR 0001) (resolved)
 7. Deadline close Day — auto-slip silent Checklist; Day closed (resolved)
 8. Late fix — correct until next Reminder; refund rules (ADR 0005) (resolved)
-9. Stats reads — Streak, Antistreak, Longest, full stats (derived on read) (open)
-10. Day resolution helper — which Day a Check-in targets; ask if unclear (open)
-11. Session hub — `getOrStart`, mutex, idle close (ADR 0004) (open)
-12. Scheduler — Reminder / Deadline due evaluation → Session wake hooks (open)
-13. askWithOptions (core) — channel-agnostic closed choice + caption max (open)
-14. Day Summary fact bundle — ledger facts for narration (no Telegram post) (open)
-15. Mastra tool bindings — tools wrap durable verbs (no character prompt) (open)
-16. Chat Character setting — durable `unset | pan|artemis|apollo|hestia` (after Character SPEC T70) (open)
+9. Stats reads — Streak, Antistreak, Longest, full stats (derived on read) (resolved)
+10. Day resolution helper — which Day a Check-in targets; ask if unclear (resolved)
+11. Session hub — `getOrStart`, mutex, idle close (ADR 0004) (resolved)
+12. Scheduler — Reminder / Deadline due evaluation → Session wake hooks (resolved)
+13. askWithOptions (core) — channel-agnostic closed choice + caption max (resolved)
+14. Day Summary fact bundle — ledger facts for narration (no Telegram post) (resolved)
+15. Mastra tool bindings — tools wrap durable verbs (no character prompt) (resolved)
+16. Chat Character setting — durable `unset | pan|artemis|apollo|hestia` (after Character SPEC T70) (resolved)
 
-## Suggested build order (remaining open work)
-
-```text
-T18.1 Streak walk (pure)
-  → T18.2-T18.5 remaining stats
-  → T19 Day resolution
-  → T20 Session hub          ∥ can start any time
-  → T21 Scheduler (needs T16 done + T20)
-  → T22 askWithOptions       ∥ anytime
-  → T23 Day Summary facts
-  → T24 Mastra tool bindings
-  → T25 Character setting    (needs character T70 done + T11 done)
-```
+All 16 core themes (T10–T25) are resolved. Next work for the product is telegram board and agent board.
 
 ## Non-goals
 

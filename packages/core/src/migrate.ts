@@ -123,6 +123,20 @@ CREATE TABLE IF NOT EXISTS grace_tokens (
 `);
     },
   },
+  {
+    // T25.1 — Character field on chat_settings: 'unset' | pan | artemis |
+    // apollo | hestia. No DB CHECK constraint, matching the sibling
+    // columns' style (timezone/grace_token_n are validated in TS only,
+    // not at the schema level) — see character.ts's closed-catalog
+    // validation. See tech/core-tasks.md T25, character-tasks.md T70,
+    // CONTEXT.md (Character).
+    id: "007",
+    up(db) {
+      db.exec(
+        `ALTER TABLE chat_settings ADD COLUMN character TEXT NOT NULL DEFAULT 'unset';`,
+      );
+    },
+  },
 ];
 
 const MIGRATIONS_TABLE = `

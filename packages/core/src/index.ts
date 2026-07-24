@@ -19,6 +19,7 @@ export {
   getOrCreateChat,
   getSettings,
   updateSettings,
+  listAllChatSettings,
   ChatNotFoundError,
   InvalidSettingsError,
   DEFAULT_TIMEZONE,
@@ -88,3 +89,63 @@ export {
   type LateFixSettings,
   type LateFixRejectReason,
 } from "./latefix.ts";
+
+export {
+  computeStreak,
+  computeAntistreak,
+  computeLongestStreak,
+  fullStats,
+  type FullStats,
+} from "./streak.ts";
+
+export {
+  resolveDay,
+  type DayResolutionInput,
+  type DayResolutionResult,
+} from "./dayresolution.ts";
+
+export {
+  SessionHub,
+  createCoalescer,
+  SESSION_IDLE_TIMEOUT_MS,
+  SESSION_COALESCE_WINDOW_MS,
+  type Session,
+  type SessionHubOptions,
+  type MemoryRefactorHook,
+} from "./session.ts";
+
+export {
+  isReminderDue,
+  isDeadlineDue,
+  dueIntentsForChat,
+  scanDueChats,
+  tick,
+  type WakeKind,
+  type WakeIntent,
+} from "./scheduler.ts";
+
+export {
+  createAskWithOptions,
+  ASK_WITH_OPTIONS_CAPTION_MAX,
+  REMINDER_DEFAULT_OPTIONS,
+  REMINDER_SOBER_OPTION_ID,
+  REMINDER_SLIP_OPTION_ID,
+  CaptionTooLongError,
+  type AskOption,
+  type AskWithOptionsRequest,
+  type AskWithOptionsResult,
+} from "./askwithoptions.ts";
+
+export { daySummaryFacts, type DaySummaryFacts } from "./daysummary.ts";
+
+export {
+  getCharacter,
+  setCharacter,
+  CHARACTER_CATALOG,
+  UNSET_CHARACTER,
+  InvalidCharacterError,
+  type Character,
+  type CharacterId,
+} from "./character.ts";
+
+export { createSobriTools, type SobriTools } from "./tools.ts";
