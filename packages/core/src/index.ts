@@ -88,3 +88,11 @@ export {
   type LateFixSettings,
   type LateFixRejectReason,
 } from "./latefix.ts";
+
+export {
+  computeStreak,
+  computeAntistreak,
+  computeLongestStreak,
+  fullStats,
+  type FullStats,
+} from "./streak.ts";

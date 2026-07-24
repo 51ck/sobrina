@@ -1,6 +1,6 @@
 # T18 — Streak and full stats (derived on read)
 
-Status: ready-for-agent
+Status: resolved
 
 **Problem:** Streak / Antistreak / Longest are derived — never stored as source of truth that can drift from Check-in history.
 
@@ -14,8 +14,10 @@ Status: ready-for-agent
 
 **Tasks:**
 
-- [ ] **T18.1** Pure Streak walk over ordered Check-in history (`minor_slip` non-counting, non-breaking)
-- [ ] **T18.2** Antistreak walk (consecutive slip Days)
-- [ ] **T18.3** Longest Streak (all-time best sober Streak)
-- [ ] **T18.4** `fullStats(chatId, memberId)` bundle: Streak, Antistreak, Longest, Grace Token есть/нет, totals stub/minimal (totals detail open in spec — pick minimal documented set)
-- [ ] **T18.5** Tests: fixtures for shielded slip preserving Streak; major_slip breaks; Antistreak counts both slip classes
+- [x] **T18.1** Pure Streak walk over ordered Check-in history (`minor_slip` non-counting, non-breaking)
+- [x] **T18.2** Antistreak walk (consecutive slip Days)
+- [x] **T18.3** Longest Streak (all-time best sober Streak)
+- [x] **T18.4** `fullStats(chatId, memberId)` bundle: Streak, Antistreak, Longest, Grace Token есть/нет, totals stub/minimal (totals detail open in spec — pick minimal documented set)
+- [x] **T18.5** Tests: fixtures for shielded slip preserving Streak; major_slip breaks; Antistreak counts both slip classes
+
+**Implementation note:** `packages/core/src/streak.ts`. Totals kept minimal per spec's open detail: `totalSoberDays` + `totalDays` (count of all Check-in rows, any status). `fullStats` reads `check_ins` fresh via `ORDER BY day_key ASC` on every call — no cached streak. Reviewed by `cavecrew-reviewer` (no issues).
