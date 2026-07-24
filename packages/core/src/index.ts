@@ -123,3 +123,15 @@ export {
   type WakeKind,
   type WakeIntent,
 } from "./scheduler.ts";
+
+export {
+  createAskWithOptions,
+  ASK_WITH_OPTIONS_CAPTION_MAX,
+  REMINDER_DEFAULT_OPTIONS,
+  REMINDER_SOBER_OPTION_ID,
+  REMINDER_SLIP_OPTION_ID,
+  CaptionTooLongError,
+  type AskOption,
+  type AskWithOptionsRequest,
+  type AskWithOptionsResult,
+} from "./askwithoptions.ts";
