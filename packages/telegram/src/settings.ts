@@ -26,7 +26,7 @@ import {
 } from "@sobri/core";
 import type { Bot } from "grammy";
 import { ensureChat, toChatId } from "./identity.ts";
-import { GROUP_CHAT_TYPES } from "./inbound.ts";
+import { isGroupChat } from "./inbound.ts";
 import { resolveIsAuthorized, type AdminApi } from "./authz.ts";
 import { CHARACTER_CODE_NAMES, syncAdminTitle, type TitleSyncApi } from "./character.ts";
 
@@ -169,7 +169,7 @@ export type SettingsDeps = {
 export function wireSettingsCommand(bot: Bot, deps: SettingsDeps): void {
   bot.command("settings", async (ctx) => {
     const chat = ctx.chat;
-    if (!chat || !GROUP_CHAT_TYPES.has(chat.type)) {
+    if (!isGroupChat(chat)) {
       await ctx.reply(GROUP_ONLY_REPLY);
       return;
     }

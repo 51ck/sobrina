@@ -30,6 +30,13 @@ import { decodeAskWithOptionsCallback } from "./askwithoptions.ts";
 /** Shared with settings.ts (T38) / checklist.ts (T39) — Phase 1 is group-only everywhere. */
 export const GROUP_CHAT_TYPES = new Set(["group", "supergroup"]);
 
+/** Shared guard predicate — settings.ts/checklist.ts reply on `false`, this module drops silently (T32.3). */
+export function isGroupChat<T extends { readonly type: string }>(
+  chat: T | undefined,
+): chat is T {
+  return chat !== undefined && GROUP_CHAT_TYPES.has(chat.type);
+}
+
 export type NormalizedInboundEvent = {
   readonly kind: "message" | "callback_query";
   readonly chat: { readonly id: number; readonly type: string } | undefined;
@@ -67,7 +74,7 @@ export async function handleInboundEvent(
   event: NormalizedInboundEvent,
 ): Promise<void> {
   const chat = event.chat;
-  if (!chat || !GROUP_CHAT_TYPES.has(chat.type)) {
+  if (!isGroupChat(chat)) {
     return;
   }
 

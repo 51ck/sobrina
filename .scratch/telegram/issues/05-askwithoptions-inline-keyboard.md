@@ -21,3 +21,5 @@ Status: resolved
 - [x] **T34.5** Tests: over-long label blocked; default labels Красавчик / Оступился render
 
 **Implementation note:** `packages/telegram/src/askwithoptions.ts` (`toInlineKeyboard`, `decodeAskWithOptionsCallback`, `clearInlineKeyboard`). Callback data namespaced `askopt:<id>` / `askopt:__skip__` / `askopt:__reject__`, with its own 64-**byte** defense check distinct from the 64-**char** label check. `inbound.ts`'s `callback_query` handler now acks the tap (`answerCallbackQuery`, best-effort) and decodes the payload onto `NormalizedInboundEvent.askWithOptions` — still just logged by the turn stub, no ledger call (that's T36).
+
+**Known gap, called out explicitly:** `toInlineKeyboard`/`clearInlineKeyboard` have no production caller yet — nothing in this repo phase actually *asks* an `askWithOptions` question (Reminder delivery T35 and button Check-in T36 aren't built), so there's no send-path call site to wire them into today. The inbound half (decode) is live; the outbound half (render) is built, unit-tested, and ready for T35 to call. Not an oversight — there's genuinely nothing to wire it to yet.

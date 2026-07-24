@@ -12,7 +12,7 @@ import type { Bot } from "grammy";
 import { joinChecklist, leaveChecklist, removeFromChecklist } from "@sobri/core";
 import type { Store } from "@sobri/core";
 import { toChatId, toMemberId } from "./identity.ts";
-import { GROUP_CHAT_TYPES } from "./inbound.ts";
+import { isGroupChat } from "./inbound.ts";
 import { resolveIsAuthorized, type AdminApi } from "./authz.ts";
 
 const GROUP_ONLY_REPLY = "Это работает только в группах.";
@@ -75,7 +75,7 @@ export type ChecklistDeps = {
 export function wireChecklistCommands(bot: Bot, deps: ChecklistDeps): void {
   bot.command("join", async (ctx) => {
     const chat = ctx.chat;
-    if (!chat || !GROUP_CHAT_TYPES.has(chat.type)) {
+    if (!isGroupChat(chat)) {
       await ctx.reply(GROUP_ONLY_REPLY);
       return;
     }
@@ -86,7 +86,7 @@ export function wireChecklistCommands(bot: Bot, deps: ChecklistDeps): void {
 
   bot.command("leave", async (ctx) => {
     const chat = ctx.chat;
-    if (!chat || !GROUP_CHAT_TYPES.has(chat.type)) {
+    if (!isGroupChat(chat)) {
       await ctx.reply(GROUP_ONLY_REPLY);
       return;
     }
@@ -97,7 +97,7 @@ export function wireChecklistCommands(bot: Bot, deps: ChecklistDeps): void {
 
   bot.command("remove", async (ctx) => {
     const chat = ctx.chat;
-    if (!chat || !GROUP_CHAT_TYPES.has(chat.type)) {
+    if (!isGroupChat(chat)) {
       await ctx.reply(GROUP_ONLY_REPLY);
       return;
     }
