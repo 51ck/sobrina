@@ -5,11 +5,17 @@
  * bridge T31 needs it), starts long polling. Inbound wiring lives in
  * `inbound.ts` (T32); this entry assembles config -> store -> bot ->
  * handlers -> start.
+ *
+ * T38.1 — command handlers (`/settings`) are wired **before** the
+ * generic `message` catch-all: Grammy's Composer stops at the first
+ * handler that doesn't call `next()`, so a command-specific handler
+ * registered after the catch-all would never run.
  */
 import { loadFoundationConfig, migrate, openStore, SessionHub } from "@sobri/core";
 import { loadTelegramConfig } from "./config.ts";
 import { createBot } from "./bot.ts";
 import { wireInboundHandlers } from "./inbound.ts";
+import { wireSettingsCommand } from "./settings.ts";
 
 export async function main(
   env: Record<string, string | undefined> = Bun.env,
@@ -21,6 +27,12 @@ export async function main(
   migrate(store);
 
   const bot = createBot(telegramConfig.botToken);
+  await bot.api.setMyCommands([
+    { command: "settings", description: "Настройки чата (администраторы)" },
+  ]);
+
+  wireSettingsCommand(bot, { store, envAdminIds: telegramConfig.adminIds });
+
   const sessionHub = new SessionHub();
   wireInboundHandlers(bot, { store, sessionHub });
 

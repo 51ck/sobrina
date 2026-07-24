@@ -27,7 +27,8 @@ import { SessionHub, type Store, type AskWithOptionsResult } from "@sobri/core";
 import { ensureChat, toChatId } from "./identity.ts";
 import { decodeAskWithOptionsCallback } from "./askwithoptions.ts";
 
-const GROUP_CHAT_TYPES = new Set(["group", "supergroup"]);
+/** Shared with settings.ts (T38) / checklist.ts (T39) — Phase 1 is group-only everywhere. */
+export const GROUP_CHAT_TYPES = new Set(["group", "supergroup"]);
 
 export type NormalizedInboundEvent = {
   readonly kind: "message" | "callback_query";
