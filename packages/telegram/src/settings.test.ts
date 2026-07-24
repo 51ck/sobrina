@@ -79,6 +79,13 @@ describe("T38.3 — parseSettingsUpdate", () => {
     const result = parseSettingsUpdate("tz");
     expect(result.kind).toBe("error");
   });
+
+  test("T44.1 — character -> character kind, lowercased", () => {
+    expect(parseSettingsUpdate("character PAN")).toEqual({
+      kind: "character",
+      characterId: "pan",
+    });
+  });
 });
 
 describe("T38.3 — formatSettingsView", () => {
@@ -93,6 +100,31 @@ describe("T38.3 — formatSettingsView", () => {
     });
     expect(view).toContain("N для заморозки: 3");
     expect(view).toContain("не задано");
+  });
+
+  test("T44.1/T44.2 — unset Character shows RU label + choose nudge", () => {
+    const view = formatSettingsView({
+      chatId: "x",
+      reminderTime: null,
+      deadlineTime: null,
+      timezone: "UTC",
+      graceTokenN: 3,
+      character: "unset",
+    });
+    expect(view).toContain("Персонаж (Character): не выбран");
+    expect(view).toContain("ещё не выбран");
+  });
+
+  test("T44.1 — chosen Character shows its RU code name", () => {
+    const view = formatSettingsView({
+      chatId: "x",
+      reminderTime: null,
+      deadlineTime: null,
+      timezone: "UTC",
+      graceTokenN: 3,
+      character: "hestia",
+    });
+    expect(view).toContain("Персонаж (Character): Гестия");
   });
 });
 
@@ -139,5 +171,52 @@ describe("T38.4/T38.5 — handleSettingsCommand", () => {
       argsText: "tz Not/AZone",
     });
     expect(result.reply).toContain("Не получилось");
+  });
+
+  test("T44.1/T44.6 — authorized admin can set Character, gets characterChanged for title sync", async () => {
+    const store = await freshStore();
+    const result = handleSettingsCommand(store, {
+      telegramChatId: -5,
+      isAuthorized: true,
+      argsText: "character pan",
+    });
+    expect(result.characterChanged).toBe("pan");
+    expect(result.reply).toContain("Персонаж (Character): Пан");
+
+    const settings = ensureChat(store, -5);
+    expect(settings.character).toBe("pan");
+  });
+
+  test("T44.6 — non-admin cannot set Character either", async () => {
+    const store = await freshStore();
+    const result = handleSettingsCommand(store, {
+      telegramChatId: -6,
+      isAuthorized: false,
+      argsText: "character pan",
+    });
+    expect(result.characterChanged).toBeUndefined();
+    const settings = ensureChat(store, -6);
+    expect(settings.character).toBe("unset");
+  });
+
+  test("T44.1 — invalid Character id surfaces core's InvalidCharacterError, doesn't throw", async () => {
+    const store = await freshStore();
+    const result = handleSettingsCommand(store, {
+      telegramChatId: -7,
+      isAuthorized: true,
+      argsText: "character zeus",
+    });
+    expect(result.reply).toContain("Не получилось");
+    expect(result.characterChanged).toBeUndefined();
+  });
+
+  test("setting Character to unset does not request a title sync", async () => {
+    const store = await freshStore();
+    const result = handleSettingsCommand(store, {
+      telegramChatId: -8,
+      isAuthorized: true,
+      argsText: "character unset",
+    });
+    expect(result.characterChanged).toBeUndefined();
   });
 });

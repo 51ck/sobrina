@@ -1,38 +1,48 @@
 /**
- * `/settings` (admins) — T38. See
- * .scratch/telegram/issues/09-settings-admins.md, spec/telegram-ux.md
- * (`/settings`), spec/daily-rhythm.md.
+ * `/settings` (admins) — T38, + Character field — T44. See
+ * .scratch/telegram/issues/09-settings-admins.md,
+ * .scratch/telegram/issues/15-character-settings-force-choose-admin-title.md,
+ * spec/telegram-ux.md (`/settings`), spec/daily-rhythm.md.
  *
  * Business logic (view/parse/update) is pure and store-driven so it's
  * testable without Grammy; `wireSettingsCommand` is the thin Grammy
  * layer that resolves authorization ({@link resolveIsAuthorized},
- * authz.ts) and replies. Character is **out of scope here** (T44).
+ * authz.ts) and replies. The Character field only touches core's
+ * `setCharacter` here — the admin custom title sync is Telegram I/O
+ * (`ctx.api`, `ctx.me.id`), so it stays in `wireSettingsCommand`, using
+ * `character.ts`'s `syncAdminTitle` (T44.3/T44.4).
  */
 import {
   getOrCreateChat,
   updateSettings,
+  setCharacter,
   InvalidSettingsError,
+  InvalidCharacterError,
+  CHARACTER_CATALOG,
   type ChatSettings,
   type ChatSettingsPatch,
+  type CharacterId,
   type Store,
 } from "@sobri/core";
 import type { Bot } from "grammy";
 import { ensureChat, toChatId } from "./identity.ts";
 import { GROUP_CHAT_TYPES } from "./inbound.ts";
 import { resolveIsAuthorized, type AdminApi } from "./authz.ts";
+import { CHARACTER_CODE_NAMES, syncAdminTitle, type TitleSyncApi } from "./character.ts";
 
 const UNAUTHORIZED_REPLY =
   "Эта команда доступна только администраторам чата.";
 const GROUP_ONLY_REPLY = "Настройки доступны только в группах.";
 
-const FIELD_NAMES = new Set(["reminder", "deadline", "tz", "n"]);
+const FIELD_NAMES = new Set(["reminder", "deadline", "tz", "n", "character"]);
 
 export type SettingsParseResult =
   | { readonly kind: "view" }
   | { readonly kind: "update"; readonly patch: ChatSettingsPatch }
+  | { readonly kind: "character"; readonly characterId: string }
   | { readonly kind: "error"; readonly message: string };
 
-/** T38.3 — `/settings` with no args shows current values; `field value` updates one. */
+/** T38.3/T44.1 — `/settings` with no args shows current values; `field value` updates one. */
 export function parseSettingsUpdate(argsText: string): SettingsParseResult {
   const trimmed = argsText.trim();
   if (!trimmed) return { kind: "view" };
@@ -44,7 +54,7 @@ export function parseSettingsUpdate(argsText: string): SettingsParseResult {
   if (!FIELD_NAMES.has(field)) {
     return {
       kind: "error",
-      message: `Неизвестное поле "${rawField}". Доступно: reminder, deadline, tz, n.`,
+      message: `Неизвестное поле "${rawField}". Доступно: reminder, deadline, tz, n, character.`,
     };
   }
   if (!value) {
@@ -63,6 +73,8 @@ export function parseSettingsUpdate(argsText: string): SettingsParseResult {
       return { kind: "update", patch: { timezone: value } };
     case "n":
       return { kind: "update", patch: { graceTokenN: Number(value) } };
+    case "character":
+      return { kind: "character", characterId: value.toLowerCase() };
     default:
       return { kind: "error", message: `Неизвестное поле "${rawField}".` };
   }
@@ -72,20 +84,37 @@ function formatClockTime(time: string | null): string {
   return time ?? "не задано";
 }
 
-/** T38.3 — current Reminder, Deadline, TZ, N (заморозка) in Russian. */
+function formatCharacter(character: string): string {
+  if (character === "unset") return "не выбран";
+  return CHARACTER_CODE_NAMES[character as CharacterId] ?? character;
+}
+
+/** T38.3/T44.1 — current Reminder, Deadline, TZ, N (заморозка), Character in Russian. */
 export function formatSettingsView(settings: ChatSettings): string {
-  return [
+  const lines = [
     "Настройки чата:",
     `Напоминание (Reminder): ${formatClockTime(settings.reminderTime)}`,
     `Дедлайн (Deadline): ${formatClockTime(settings.deadlineTime)}`,
     `Часовой пояс (TZ): ${settings.timezone}`,
     `N для заморозки: ${settings.graceTokenN}`,
+    `Персонаж (Character): ${formatCharacter(settings.character)}`,
     "",
     "Изменить: /settings reminder HH:MM | /settings deadline HH:MM | /settings tz Area/City | /settings n 3",
-  ].join("\n");
+    `/settings character <${CHARACTER_CATALOG.join("|")}>`,
+  ];
+  if (settings.character === "unset") {
+    lines.push("", "Персонаж ещё не выбран — выбери одного из каталога выше.");
+  }
+  return lines.join("\n");
 }
 
-/** T38.3/T38.4 — pure command handler: unauthorized reject, view, or update + confirm. */
+export type SettingsCommandResult = {
+  readonly reply: string;
+  /** Set only on a successful, real (non-"unset") Character change — wireSettingsCommand syncs the admin title for it. */
+  readonly characterChanged?: CharacterId;
+};
+
+/** T38.3/T38.4/T44.1 — pure command handler: unauthorized reject, view, or update + confirm. */
 export function handleSettingsCommand(
   store: Store,
   params: {
@@ -93,7 +122,7 @@ export function handleSettingsCommand(
     readonly isAuthorized: boolean;
     readonly argsText: string;
   },
-): { readonly reply: string } {
+): SettingsCommandResult {
   if (!params.isAuthorized) {
     return { reply: UNAUTHORIZED_REPLY };
   }
@@ -111,10 +140,21 @@ export function handleSettingsCommand(
 
   getOrCreateChat(store, coreChatId);
   try {
+    if (parsed.kind === "character") {
+      setCharacter(store, coreChatId, parsed.characterId);
+      const updated = ensureChat(store, params.telegramChatId);
+      return {
+        reply: `Готово.\n\n${formatSettingsView(updated)}`,
+        characterChanged:
+          parsed.characterId === "unset"
+            ? undefined
+            : (parsed.characterId as CharacterId),
+      };
+    }
     const updated = updateSettings(store, coreChatId, parsed.patch);
     return { reply: `Готово.\n\n${formatSettingsView(updated)}` };
   } catch (err) {
-    if (err instanceof InvalidSettingsError) {
+    if (err instanceof InvalidSettingsError || err instanceof InvalidCharacterError) {
       return { reply: `Не получилось: ${err.message}` };
     }
     throw err;
@@ -146,5 +186,21 @@ export function wireSettingsCommand(bot: Bot, deps: SettingsDeps): void {
       argsText: ctx.match,
     });
     await ctx.reply(result.reply);
+
+    if (result.characterChanged) {
+      // T44.3/T44.4 — best-effort; a failure here never touches the
+      // already-saved Character, just warns once.
+      const sync = await syncAdminTitle(
+        ctx.api as TitleSyncApi,
+        chat.id,
+        ctx.me.id,
+        result.characterChanged,
+      );
+      if (!sync.ok) {
+        await ctx.reply(
+          `Персонаж сохранён, но не получилось обновить титул в чате (нужны права администратора у бота). Попробую снова, когда права появятся.`,
+        );
+      }
+    }
   });
 }

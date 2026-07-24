@@ -1,6 +1,6 @@
 # T44 — Character `/settings` + force-choose + admin title
 
-Status: ready-for-agent
+Status: resolved
 
 **Problem:** Chat must pick one Character face before personality runs; Telegram should show the face code name as Sobri's admin custom title when possible.
 
@@ -14,9 +14,11 @@ Status: ready-for-agent
 
 **Tasks:**
 
-- [ ] **T44.1** Admin Character picker in `/settings` (or linked askWithOptions) → core `setCharacter`
-- [ ] **T44.2** Force-choose gate: if Character `unset`, setup/choose path only — no Check-in personality Session voice
-- [ ] **T44.3** On set/change: `setChatAdministratorCustomTitle` to code name for chat language
-- [ ] **T44.4** Soft-fail: warn once if not admin / API error; Character persist still succeeds
-- [ ] **T44.5** Retry title sync when Sobri gains admin rights (or documented re-trigger)
-- [ ] **T44.6** Tests/smoke: admin can set; non-admin rejected; unset blocks personality path; title failure does not roll back Character
+- [x] **T44.1** Admin Character picker in `/settings` (or linked askWithOptions) → core `setCharacter`
+- [x] **T44.2** Force-choose gate: if Character `unset`, setup/choose path only — no Check-in personality Session voice
+- [x] **T44.3** On set/change: `setChatAdministratorCustomTitle` to code name for chat language
+- [x] **T44.4** Soft-fail: warn once if not admin / API error; Character persist still succeeds
+- [x] **T44.5** Retry title sync when Sobri gains admin rights (or documented re-trigger)
+- [x] **T44.6** Tests/smoke: admin can set; non-admin rejected; unset blocks personality path; title failure does not roll back Character
+
+**Implementation note:** `packages/telegram/src/character.ts` (`CHARACTER_CODE_NAMES`, `requiresCharacterChoice`, `syncAdminTitle`) + `settings.ts` extended with a `character` field on the same `/settings` grammar/gate as T38, since spec/telegram-ux.md lists Character as a `/settings` row, not a separate command. On a successful non-`unset` change, `wireSettingsCommand` calls `syncAdminTitle` (best-effort — failure sends one RU warning, Character stays saved either way). **T44.5 re-trigger** is documented, not built as infra: re-running `/settings character <id>` (same id) is idempotent in core and retries the title sync — no scheduled retry job for Phase 1. **T44.2**: `requiresCharacterChoice` is a tested pure predicate; there's no personality Session yet to actually gate (agent board unbuilt in this repo phase) — it's the ready-made hook for whichever future turn handler adds one.
