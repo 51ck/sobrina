@@ -1,6 +1,6 @@
 # T24 — Mastra tool bindings (verbs only)
 
-Status: ready-for-agent
+Status: resolved
 
 **Problem:** Agent must call durable verbs through tools; narrative cannot bypass ledger.
 
@@ -14,8 +14,10 @@ Status: ready-for-agent
 
 **Tasks:**
 
-- [ ] **T24.1** Tool module layout under `@sobri/core` (register list)
-- [ ] **T24.2** Tools: Check-in record + correct; Checklist join/leave/remove
-- [ ] **T24.3** Tools: settings get/update; fullStats; day resolution
-- [ ] **T24.4** Tools: askWithOptions passthrough; daySummaryFacts
-- [ ] **T24.5** Smoke: invoke one write tool against temp DB → row visible; lint/typecheck clean
+- [x] **T24.1** Tool module layout under `@sobri/core` (register list)
+- [x] **T24.2** Tools: Check-in record + correct; Checklist join/leave/remove
+- [x] **T24.3** Tools: settings get/update; fullStats; day resolution
+- [x] **T24.4** Tools: askWithOptions passthrough; daySummaryFacts
+- [x] **T24.5** Smoke: invoke one write tool against temp DB → row visible; lint/typecheck clean
+
+**Implementation note:** `packages/core/src/tools.ts`. First external runtime dependency added to `@sobri/core` (`@mastra/core` + `zod`, imported only via the `@mastra/core/tools` and `@mastra/core/request-context` subpaths). `createSobriTools(store)` returns 11 `createTool()`-wrapped verbs. Deliberately does **not** expose Deadline/Reminder as tools — those are scheduler-driven (T21), not conversational; letting the model manually fire a Deadline would let narrative bypass the ledger's own timing (spec/agent.md conflict rule). `resolveDay`'s tool is backed by a new composed `resolveDayForChat` helper that gathers open/previous-Day state from the store to feed the pure T19 `resolveDay`. `get-settings` uses `getOrCreateChat` (not `getSettings`) so a brand-new chat's first read returns defaults instead of throwing — consistent with `ensureOpenDay`/`recordCheckIn` already lazily creating chats elsewhere in the package. `record-check-in` always auto-joins (`joinAndRecordCheckIn`), matching spec/checklist.md's "Check-in from a non-member joins Checklist then records". Smoke tests call `tool.execute!(input, ctx)` directly with a minimal `{ requestContext: new RequestContext() }` context, bypassing the full Agent runtime (`cavecrew-reviewer` also flagged testing gaps this way, which is exactly what surfaced the one real bug below). Reviewed by `cavecrew-reviewer` — 1 confirmed bug (`resolveDayForChat`'s `explicitDayFixable` used `isLateFixAllowed` alone, which returns `false` for a still-open Day, so naming today explicitly wrongly came back `unclear`; fixed, with a regression test) + 2 flagged risks judged to be deliberate, already-established codebase patterns (lazy chat creation; checklist auto-join), not changed.
