@@ -14,12 +14,31 @@
 import { getOrCreateChat, type ChatSettings } from "@sobri/core";
 import type { Store } from "@sobri/core";
 
+const CHAT_ID_PREFIX = "tg:chat:";
+const MEMBER_ID_PREFIX = "tg:user:";
+
 export function toChatId(telegramChatId: number): string {
-  return `tg:chat:${telegramChatId}`;
+  return `${CHAT_ID_PREFIX}${telegramChatId}`;
 }
 
 export function toMemberId(telegramUserId: number): string {
-  return `tg:user:${telegramUserId}`;
+  return `${MEMBER_ID_PREFIX}${telegramUserId}`;
+}
+
+/**
+ * Inverse of {@link toChatId} — needed when core hands back a bare
+ * `chatId` (e.g. scheduler {@link import("@sobri/core").WakeIntent})
+ * and the adapter must resolve the real Telegram chat to send to.
+ */
+export function fromChatId(coreChatId: string): number {
+  if (!coreChatId.startsWith(CHAT_ID_PREFIX)) {
+    throw new Error(`Not a Telegram core chatId: "${coreChatId}"`);
+  }
+  const id = Number(coreChatId.slice(CHAT_ID_PREFIX.length));
+  if (!Number.isInteger(id)) {
+    throw new Error(`Not a Telegram core chatId: "${coreChatId}"`);
+  }
+  return id;
 }
 
 /** T31.2 — ensure the core chat exists for a Telegram chat, first-sight or not. */

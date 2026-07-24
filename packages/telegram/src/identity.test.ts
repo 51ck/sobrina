@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { migrate, openStore, type Store } from "@sobri/core";
-import { ensureChat, toChatId, toMemberId } from "./identity.ts";
+import { ensureChat, fromChatId, toChatId, toMemberId } from "./identity.ts";
 
 function useMigratedStore() {
   let dir: string;
@@ -40,6 +40,18 @@ describe("T31.1 — toChatId / toMemberId", () => {
 
   test("chat and user namespaces stay distinct even for the same numeric id", () => {
     expect(toChatId(42)).not.toBe(toMemberId(42));
+  });
+});
+
+describe("fromChatId — inverse of toChatId", () => {
+  test("round-trips through toChatId", () => {
+    expect(fromChatId(toChatId(-100123456789))).toBe(-100123456789);
+    expect(fromChatId(toChatId(42))).toBe(42);
+  });
+
+  test("rejects a non-chat core id", () => {
+    expect(() => fromChatId("tg:user:42")).toThrow();
+    expect(() => fromChatId("not-a-core-id")).toThrow();
   });
 });
 
