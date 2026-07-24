@@ -96,3 +96,9 @@ export {
   fullStats,
   type FullStats,
 } from "./streak.ts";
+
+export {
+  resolveDay,
+  type DayResolutionInput,
+  type DayResolutionResult,
+} from "./dayresolution.ts";

@@ -1,6 +1,6 @@
 # T19 — Day resolution helper
 
-Status: ready-for-agent
+Status: resolved
 
 **Problem:** When speech is ambiguous, core should expose deterministic resolution order; agent asks only when helper returns unclear.
 
@@ -14,6 +14,8 @@ Status: ready-for-agent
 
 **Tasks:**
 
-- [ ] **T19.1** Input shape: chat settings + now + optional explicit day + open Day + previous Day fixability
-- [ ] **T19.2** Implement resolution order → `{ dayKey }` or `{ unclear: true }`
-- [ ] **T19.3** Tests: each of the four branches + unclear case
+- [x] **T19.1** Input shape: chat settings + now + optional explicit day + open Day + previous Day fixability
+- [x] **T19.2** Implement resolution order → `{ dayKey }` or `{ unclear: true }`
+- [x] **T19.3** Tests: each of the four branches + unclear case
+
+**Implementation note:** `packages/core/src/dayresolution.ts`. Pure — callers supply `openDay`/`previousDay`/`*Fixable` as plain values (store reads, e.g. `getDay` + `isLateFixAllowed`, are the caller's job); branch 4 reuses `computeDayKey` from `day.ts` instead of requiring a separately-computed fallback. `unclear` fires only when `explicitDay` is given but not fixable — every other path always resolves (branch 4 is a deterministic fallback). Reviewed by `cavecrew-reviewer` (no issues).
