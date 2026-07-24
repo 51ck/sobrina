@@ -14,13 +14,13 @@ Core owns the ledger, Session hub, scheduler due-checks, and `askWithOptions` ty
 2. Identity bridge — Telegram chat/user → core chat/member ids (resolved)
 3. Inbound → Session — group messages/callbacks wake `getOrStart` (resolved)
 4. Outbound send — readable Russian; chosen parse mode; safe send (resolved)
-5. askWithOptions chrome — inline keyboard; enforce core caption max
+5. askWithOptions chrome — inline keyboard; enforce core caption max (resolved)
 6. Reminder delivery — post Reminder + default Красавчик / Оступился
 7. Button Check-in — callback → join + record via core
 8. Free-text Check-in handoff — speech path to Session/core; wins over buttons
-9. `/settings` — Reminder, Deadline, TZ, N; admins only
-10. Character pick + admin title — force-choose face; `setChatAdministratorCustomTitle` best-effort
-11. Checklist commands — join/leave handoff to core
+9. `/settings` — Reminder, Deadline, TZ, N; admins only (resolved)
+10. Character pick + admin title — force-choose face; `setChatAdministratorCustomTitle` best-effort (resolved)
+11. Checklist commands — join/leave handoff to core (resolved)
 12. Day Summary delivery — post after Deadline using core facts (+ agent prose when ready)
 13. Scheduler loop in process — call core tick → consume intents → Reminder / Summary I/O only
 14. Hygiene — edit-in-place Reminder chrome; no proactive user-message deletes

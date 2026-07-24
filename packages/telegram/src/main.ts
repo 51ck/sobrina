@@ -6,16 +6,18 @@
  * `inbound.ts` (T32); this entry assembles config -> store -> bot ->
  * handlers -> start.
  *
- * T38.1 — command handlers (`/settings`) are wired **before** the
- * generic `message` catch-all: Grammy's Composer stops at the first
- * handler that doesn't call `next()`, so a command-specific handler
- * registered after the catch-all would never run.
+ * T38.1/T39.1 — command handlers (`/settings`, `/join`, `/leave`,
+ * `/remove`) are wired **before** the generic `message` catch-all:
+ * Grammy's Composer stops at the first handler that doesn't call
+ * `next()`, so a command-specific handler registered after the
+ * catch-all would never run.
  */
 import { loadFoundationConfig, migrate, openStore, SessionHub } from "@sobri/core";
 import { loadTelegramConfig } from "./config.ts";
 import { createBot } from "./bot.ts";
 import { wireInboundHandlers } from "./inbound.ts";
 import { wireSettingsCommand } from "./settings.ts";
+import { wireChecklistCommands } from "./checklist.ts";
 
 export async function main(
   env: Record<string, string | undefined> = Bun.env,
@@ -29,9 +31,12 @@ export async function main(
   const bot = createBot(telegramConfig.botToken);
   await bot.api.setMyCommands([
     { command: "settings", description: "Настройки чата (администраторы)" },
+    { command: "join", description: "Вступить в Чек-лист" },
+    { command: "leave", description: "Выйти из Чек-листа" },
   ]);
 
   wireSettingsCommand(bot, { store, envAdminIds: telegramConfig.adminIds });
+  wireChecklistCommands(bot, { store, envAdminIds: telegramConfig.adminIds });
 
   const sessionHub = new SessionHub();
   wireInboundHandlers(bot, { store, sessionHub });

@@ -1,6 +1,6 @@
 # T39 — Checklist join / leave commands
 
-Status: ready-for-agent
+Status: resolved
 
 **Problem:** Members need join/leave without requiring a Check-in; admin remove path optional via command or agent later.
 
@@ -14,7 +14,9 @@ Status: ready-for-agent
 
 **Tasks:**
 
-- [ ] **T39.1** Lock `/join` + `/leave` (or chosen names) in bot commands
-- [ ] **T39.2** Handlers → core join/leave with bridged ids; Russian ack
-- [ ] **T39.3** Optional `/remove` or admin-only remove → core `removeFromChecklist` — or document deferred to agent
-- [ ] **T39.4** Tests: join idempotent; leave when absent safe per core contract
+- [x] **T39.1** Lock `/join` + `/leave` (or chosen names) in bot commands
+- [x] **T39.2** Handlers → core join/leave with bridged ids; Russian ack
+- [x] **T39.3** Optional `/remove` or admin-only remove → core `removeFromChecklist` — or document deferred to agent
+- [x] **T39.4** Tests: join idempotent; leave when absent safe per core contract
+
+**Implementation note:** `packages/telegram/src/checklist.ts` (`handleJoin`/`handleLeave`/`handleRemove`, `wireChecklistCommands`). `/join` and `/leave` are self-serve, no admin gate. Built `/remove` too (not deferred): admin-gated via the same `authz.ts` as T38, targets whoever the admin **replied to** (`ctx.message.reply_to_message.from.id`) — no username-resolution path for Phase 1, usage error if not used as a reply. `/join`/`/leave` registered via `setMyCommands`; `/remove` isn't (admin-only, still callable without menu listing).
