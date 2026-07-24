@@ -135,3 +135,5 @@ export {
   type AskWithOptionsRequest,
   type AskWithOptionsResult,
 } from "./askwithoptions.ts";
+
+export { daySummaryFacts, type DaySummaryFacts } from "./daysummary.ts";
