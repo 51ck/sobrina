@@ -18,6 +18,7 @@ import { createBot } from "./bot.ts";
 import { wireInboundHandlers } from "./inbound.ts";
 import { wireSettingsCommand } from "./settings.ts";
 import { wireChecklistCommands } from "./checklist.ts";
+import { createTurnHandler } from "./turn.ts";
 
 export async function main(
   env: Record<string, string | undefined> = Bun.env,
@@ -39,7 +40,11 @@ export async function main(
   wireChecklistCommands(bot, { store, envAdminIds: telegramConfig.adminIds });
 
   const sessionHub = new SessionHub();
-  wireInboundHandlers(bot, { store, sessionHub });
+  wireInboundHandlers(bot, {
+    store,
+    sessionHub,
+    onTurn: createTurnHandler({ store, sender: bot.api }),
+  });
 
   await bot.start({
     onStart: (botInfo) => {
