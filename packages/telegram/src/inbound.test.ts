@@ -82,6 +82,26 @@ describe("T32.1/T32.2 — message and callback_query enter the Session path", ()
     expect(rows).not.toBeNull();
   });
 
+  test("T34.3 — decoded askWithOptions payload reaches the turn body untouched", async () => {
+    const store = await freshStore();
+    const sessionHub = new SessionHub();
+    const seen: NormalizedInboundEvent[] = [];
+    const event: NormalizedInboundEvent = {
+      ...callbackEvent(-100777, "askopt:sober"),
+      askWithOptions: { kind: "option", optionId: "sober" },
+    };
+
+    await handleInboundEvent(
+      { store, sessionHub, onTurn: (e) => void seen.push(e) },
+      event,
+    );
+
+    expect(seen[0]?.askWithOptions).toEqual({
+      kind: "option",
+      optionId: "sober",
+    });
+  });
+
   test("second event for the same chat reuses the same Session", async () => {
     const store = await freshStore();
     const sessionHub = new SessionHub();
