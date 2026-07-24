@@ -1,6 +1,6 @@
 # T33 — Outbound send path
 
-Status: ready-for-agent
+Status: resolved
 
 **Problem:** Outbound must be readable Russian-capable text with a locked parse mode and safe failure.
 
@@ -14,7 +14,9 @@ Status: ready-for-agent
 
 **Tasks:**
 
-- [ ] **T33.1** Lock Phase 1 outbound `parse_mode` (document choice in package note)
-- [ ] **T33.2** `sendMessage(chat, text, extras?)` applies parse mode + sanitize/escape as needed
-- [ ] **T33.3** Fallback: send failure / parse error → plain text retry once
-- [ ] **T33.4** `editMessage` helper for Reminder chrome updates (used by T42)
+- [x] **T33.1** Lock Phase 1 outbound `parse_mode` (document choice in package note)
+- [x] **T33.2** `sendMessage(chat, text, extras?)` applies parse mode + sanitize/escape as needed
+- [x] **T33.3** Fallback: send failure / parse error → plain text retry once
+- [x] **T33.4** `editMessage` helper for Reminder chrome updates (used by T42)
+
+**Implementation note:** `packages/telegram/src/outbound.ts`. Locked `TELEGRAM_PARSE_MODE = "HTML"`; callers pass plain text, `sendMessage`/`editMessageText` escape `& < >` before sending (no rich chrome exists yet to need raw markup) and retry once as unescaped plain text with no `parse_mode` on any failure. `OutboundSender` is a narrow structural interface (not the full Grammy `Api` type) so tests use a fake instead of a real client.

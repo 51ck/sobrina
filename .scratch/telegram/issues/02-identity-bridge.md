@@ -1,6 +1,6 @@
 # T31 — Identity bridge
 
-Status: ready-for-agent
+Status: resolved
 
 **Problem:** Core verbs use opaque chat/member ids; Telegram supplies numeric chat/user ids.
 
@@ -14,6 +14,8 @@ Status: ready-for-agent
 
 **Tasks:**
 
-- [ ] **T31.1** `toChatId(telegramChatId)` / `toMemberId(telegramUserId)` (document format; stable strings OK)
-- [ ] **T31.2** On inbound group event: ensure core chat exists via core T11
-- [ ] **T31.3** Tests: same Telegram ids → same core ids; different chats isolated
+- [x] **T31.1** `toChatId(telegramChatId)` / `toMemberId(telegramUserId)` (document format; stable strings OK)
+- [x] **T31.2** On inbound group event: ensure core chat exists via core T11
+- [x] **T31.3** Tests: same Telegram ids → same core ids; different chats isolated
+
+**Implementation note:** `packages/telegram/src/identity.ts`. Format locked as `tg:chat:<id>` / `tg:user:<id>` — separate namespaces so a chat id and a user id can never collide even though both are plain Telegram integers. `ensureChat` wraps core `getOrCreateChat`.

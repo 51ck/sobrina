@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@sobri/core": "workspace:*"
+    "@sobri/core": "workspace:*",
+    "grammy": "^1.45.1"
   }
 }

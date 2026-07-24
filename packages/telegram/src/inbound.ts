@@ -1,0 +1,89 @@
+/**
+ * Inbound event -> Session hub (T32). See
+ * .scratch/telegram/issues/03-inbound-event-session-hub.md,
+ * spec/session.md, ADR 0004.
+ *
+ * Group `message` and `callback_query` updates both enter the same
+ * per-chat Session path: ensure the core chat exists (T31), then
+ * `getOrStart` + `runTurn` so overlapping events for one chat never
+ * interleave. The turn body itself is a stub (structured log) — real
+ * dialogue handling lands on later themes (button Check-in T36,
+ * free-text handoff T37); this theme only owns getting events onto the
+ * Session mutex correctly.
+ *
+ * T32.3 (documented choice): non-group chats (private / channel) are
+ * **dropped silently** for Phase 1 — no reply, no core chat created.
+ * Telegram UX is group-only by product design (spec/telegram-ux.md),
+ * and a reply-once-per-chat requires extra state for no Phase 1
+ * benefit; dropping keeps the adapter stateless here.
+ */
+import type { Bot } from "grammy";
+import { SessionHub, type Store } from "@sobri/core";
+import { ensureChat, toChatId } from "./identity.ts";
+
+const GROUP_CHAT_TYPES = new Set(["group", "supergroup"]);
+
+export type NormalizedInboundEvent = {
+  readonly kind: "message" | "callback_query";
+  readonly chat: { readonly id: number; readonly type: string } | undefined;
+  readonly userId: number | undefined;
+  readonly text: string | null;
+};
+
+export type InboundTurnHook = (
+  event: NormalizedInboundEvent,
+) => void | Promise<void>;
+
+export type InboundDeps = {
+  readonly store: Store;
+  readonly sessionHub: SessionHub;
+  /** Turn body run under the chat's mutex; defaults to a structured log stub. */
+  readonly onTurn?: InboundTurnHook;
+};
+
+function logTurn(event: NormalizedInboundEvent): void {
+  console.log(
+    JSON.stringify({
+      event: `telegram.${event.kind}`,
+      chatId: event.chat?.id ?? null,
+      userId: event.userId ?? null,
+      text: event.text,
+    }),
+  );
+}
+
+/** T32.1/T32.2/T32.3 — normalized event -> Session mutex, or dropped if non-group. */
+export async function handleInboundEvent(
+  deps: InboundDeps,
+  event: NormalizedInboundEvent,
+): Promise<void> {
+  const chat = event.chat;
+  if (!chat || !GROUP_CHAT_TYPES.has(chat.type)) {
+    return;
+  }
+
+  ensureChat(deps.store, chat.id);
+  const coreChatId = toChatId(chat.id);
+  deps.sessionHub.getOrStart(coreChatId);
+  await deps.sessionHub.runTurn(coreChatId, () => (deps.onTurn ?? logTurn)(event));
+}
+
+export function wireInboundHandlers(bot: Bot, deps: InboundDeps): void {
+  bot.on("message", (ctx) =>
+    handleInboundEvent(deps, {
+      kind: "message",
+      chat: ctx.chat ? { id: ctx.chat.id, type: ctx.chat.type } : undefined,
+      userId: ctx.from?.id,
+      text: ctx.message.text ?? null,
+    }),
+  );
+
+  bot.on("callback_query", (ctx) =>
+    handleInboundEvent(deps, {
+      kind: "callback_query",
+      chat: ctx.chat ? { id: ctx.chat.id, type: ctx.chat.type } : undefined,
+      userId: ctx.from?.id,
+      text: ctx.callbackQuery.data ?? null,
+    }),
+  );
+}
