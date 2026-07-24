@@ -1,10 +1,12 @@
 /**
  * Telegram process entry (T30.2). See .scratch/telegram/issues/01-grammy-group-boot.md.
  *
- * `bun run bot` — loads `TELEGRAM_BOT_TOKEN`, starts long polling. Group
- * message wiring lives in `inbound.ts` (T32); this entry just assembles
- * config -> bot -> handlers -> start.
+ * `bun run bot` — loads env, opens the shared core store (identity
+ * bridge T31 needs it), starts long polling. Inbound wiring lives in
+ * `inbound.ts` (T32); this entry assembles config -> store -> bot ->
+ * handlers -> start.
  */
+import { loadFoundationConfig, migrate, openStore, SessionHub } from "@sobri/core";
 import { loadTelegramConfig } from "./config.ts";
 import { createBot } from "./bot.ts";
 import { wireInboundHandlers } from "./inbound.ts";
@@ -12,9 +14,15 @@ import { wireInboundHandlers } from "./inbound.ts";
 export async function main(
   env: Record<string, string | undefined> = Bun.env,
 ): Promise<void> {
-  const config = loadTelegramConfig(env);
-  const bot = createBot(config.botToken);
-  wireInboundHandlers(bot);
+  const foundationConfig = loadFoundationConfig(env);
+  const telegramConfig = loadTelegramConfig(env);
+
+  const store = await openStore(foundationConfig.databasePath);
+  migrate(store);
+
+  const bot = createBot(telegramConfig.botToken);
+  const sessionHub = new SessionHub();
+  wireInboundHandlers(bot, { store, sessionHub });
 
   await bot.start({
     onStart: (botInfo) => {
