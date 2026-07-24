@@ -1,6 +1,6 @@
 # T36 — Button Check-in → core verbs
 
-Status: ready-for-agent
+Status: resolved
 
 **Problem:** Button tap must join Checklist if needed and record Check-in via durable verbs — adapter does not invent status.
 
@@ -14,8 +14,10 @@ Status: ready-for-agent
 
 **Tasks:**
 
-- [ ] **T36.1** Map default buttons → sober / slip intent
-- [ ] **T36.2** Call core join+record (or composition) with bridged ids + Day key from Reminder/Session context
-- [ ] **T36.3** Closed Day / late-fix period (until next Reminder): call core T17 **`correctCheckIn` only** — never T14 write on a closed Day
-- [ ] **T36.4** Ack callback; optional confirm edit on Reminder message
-- [ ] **T36.5** Tests: new member joins+records; existing member records; core rejection surfaced without crash
+- [x] **T36.1** Map default buttons → sober / slip intent
+- [x] **T36.2** Call core join+record (or composition) with bridged ids + Day key from Reminder/Session context
+- [x] **T36.3** Closed Day / late-fix period (until next Reminder): call core T17 **`correctCheckIn` only** — never T14 write on a closed Day
+- [x] **T36.4** Ack callback; optional confirm edit on Reminder message
+- [x] **T36.5** Tests: new member joins+records; existing member records; core rejection surfaced without crash
+
+**Implementation note:** `packages/telegram/src/buttoncheckin.ts` (`optionIdToCheckInIntent`, `handleButtonCheckIn`) + `turn.ts` (`createTurnHandler`) wires it into the `onTurn` hook T32 built for exactly this. Day key = `computeDayKey` at tap-time (not full `resolveDay` — a button tap is always "now", no conversational ambiguity to resolve). `joinAndRecordCheckIn` (T14/T12) attempted first; on `DayClosedError` the **only** fallback is `correctCheckIn` (T17) — never a second `recordCheckIn` attempt, satisfying T36.3 exactly. Callback ack landed already in T34's `inbound.ts` wiring; confirm-edit-on-Reminder-message is left for T42 hygiene (optional per this ticket).

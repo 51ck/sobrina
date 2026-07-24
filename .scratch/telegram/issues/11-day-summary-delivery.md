@@ -1,6 +1,6 @@
 # T40 — Day Summary delivery
 
-Status: ready-for-agent
+Status: resolved
 
 **Problem:** After Deadline, Summary is a normal group post — not an Antistreak scoreboard.
 
@@ -14,7 +14,9 @@ Status: ready-for-agent
 
 **Tasks:**
 
-- [ ] **T40.1** Deadline wake → load `daySummaryFacts` for `dayKey`
-- [ ] **T40.2** Build outbound text: use agent Summary tool/prose when available; else minimal factual Russian stub from bundle (heroes/support/soft-line) — no Antistreak list
-- [ ] **T40.3** Lock threading: normal post vs reply-to Reminder (document)
-- [ ] **T40.4** Smoke: closed Day with fixtures → one Summary message; empty Checklist → no shame parade (per core empty flag)
+- [x] **T40.1** Deadline wake → load `daySummaryFacts` for `dayKey`
+- [x] **T40.2** Build outbound text: use agent Summary tool/prose when available; else minimal factual Russian stub from bundle (heroes/support/soft-line) — no Antistreak list
+- [x] **T40.3** Lock threading: normal post vs reply-to Reminder (document)
+- [x] **T40.4** Smoke: closed Day with fixtures → one Summary message; empty Checklist → no shame parade (per core empty flag)
+
+**Implementation note:** `packages/telegram/src/daysummary.ts` (`formatDaySummary`, `postDaySummary`). **T40.3 locked: plain post, not a reply** — spec/telegram-ux.md calls Summary "a normal post after Deadline", and there's no single reliable Reminder message to thread under (a chat can have many Check-ins/edits between Reminder and Deadline). Stub text is counts-only (`Трезвые: N` / `Оступились: M`), no member names (no Telegram profile lookup built), no Antistreak. Same documented gap as T35: `postDaySummary` has no production caller yet — that's T41 (scheduler loop), not in this batch.

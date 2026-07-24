@@ -1,35 +1,11 @@
-import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { isOnChecklist, listChecklist, migrate, openStore, type Store } from "@sobri/core";
+import { describe, expect, test } from "bun:test";
+import { isOnChecklist, listChecklist } from "@sobri/core";
 import { handleJoin, handleLeave, handleRemove } from "./checklist.ts";
 import { toChatId, toMemberId } from "./identity.ts";
-
-function useMigratedStore() {
-  let dir: string;
-  let store: Store | undefined;
-
-  afterEach(() => {
-    store?.close();
-    store = undefined;
-    if (dir) rmSync(dir, { recursive: true, force: true });
-  });
-
-  async function freshStore(): Promise<Store> {
-    dir = mkdtempSync(join(tmpdir(), "sobri-telegram-checklist-"));
-    const path = join(dir, "test.db");
-    const s = await openStore(path);
-    migrate(s);
-    store = s;
-    return s;
-  }
-
-  return { freshStore };
-}
+import { useMigratedStore } from "./test-helpers.ts";
 
 describe("T39.2 — handleJoin", () => {
-  const { freshStore } = useMigratedStore();
+  const { freshStore } = useMigratedStore("checklist");
 
   test("joins the Checklist via bridged ids", async () => {
     const store = await freshStore();
@@ -47,7 +23,7 @@ describe("T39.2 — handleJoin", () => {
 });
 
 describe("T39.2 — handleLeave", () => {
-  const { freshStore } = useMigratedStore();
+  const { freshStore } = useMigratedStore("checklist");
 
   test("leaves the Checklist", async () => {
     const store = await freshStore();
@@ -64,7 +40,7 @@ describe("T39.2 — handleLeave", () => {
 });
 
 describe("T39.3 — handleRemove", () => {
-  const { freshStore } = useMigratedStore();
+  const { freshStore } = useMigratedStore("checklist");
 
   test("unauthorized caller is rejected, membership untouched", async () => {
     const store = await freshStore();

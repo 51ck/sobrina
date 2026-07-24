@@ -1,31 +1,12 @@
-import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { migrate, openStore, type Store } from "@sobri/core";
-import { ensureChat, toChatId, toMemberId } from "./identity.ts";
-
-function useMigratedStore() {
-  let dir: string;
-  let store: Store | undefined;
-
-  afterEach(() => {
-    store?.close();
-    store = undefined;
-    if (dir) rmSync(dir, { recursive: true, force: true });
-  });
-
-  async function freshStore(): Promise<Store> {
-    dir = mkdtempSync(join(tmpdir(), "sobri-telegram-identity-"));
-    const path = join(dir, "test.db");
-    const s = await openStore(path);
-    migrate(s);
-    store = s;
-    return s;
-  }
-
-  return { freshStore };
-}
+import { describe, expect, test } from "bun:test";
+import {
+  ensureChat,
+  fromChatId,
+  InvalidCoreChatIdError,
+  toChatId,
+  toMemberId,
+} from "./identity.ts";
+import { useMigratedStore } from "./test-helpers.ts";
 
 describe("T31.1 — toChatId / toMemberId", () => {
   test("stable string mapping, namespaced by kind", () => {
@@ -43,8 +24,20 @@ describe("T31.1 — toChatId / toMemberId", () => {
   });
 });
 
+describe("fromChatId — inverse of toChatId", () => {
+  test("round-trips through toChatId", () => {
+    expect(fromChatId(toChatId(-100123456789))).toBe(-100123456789);
+    expect(fromChatId(toChatId(42))).toBe(42);
+  });
+
+  test("rejects a non-chat core id", () => {
+    expect(() => fromChatId("tg:user:42")).toThrow(InvalidCoreChatIdError);
+    expect(() => fromChatId("not-a-core-id")).toThrow(InvalidCoreChatIdError);
+  });
+});
+
 describe("T31.2 / T31.3 — ensureChat", () => {
-  const { freshStore } = useMigratedStore();
+  const { freshStore } = useMigratedStore("identity");
 
   test("creates the core chat on first sight", async () => {
     const store = await freshStore();

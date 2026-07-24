@@ -1,6 +1,6 @@
 # T35 — Reminder delivery
 
-Status: ready-for-agent
+Status: resolved
 
 **Problem:** When core scheduler wakes Reminder, the group must see Reminder text + Check-in buttons.
 
@@ -14,7 +14,9 @@ Status: ready-for-agent
 
 **Tasks:**
 
-- [ ] **T35.1** Handler: Reminder wake → post core `runTurn` Reminder result (text + options); until T56 use minimal stub — **do not author product Reminder after T56**
-- [ ] **T35.2** Send Reminder message + keyboard to mapped Telegram chat (from turn/stub result)
-- [ ] **T35.3** Store message id for optional edit-in-place (T42)
-- [ ] **T35.4** Smoke: Reminder intent → posted message has two default buttons (from turn result or stub)
+- [x] **T35.1** Handler: Reminder wake → post core `runTurn` Reminder result (text + options); until T56 use minimal stub — **do not author product Reminder after T56**
+- [x] **T35.2** Send Reminder message + keyboard to mapped Telegram chat (from turn/stub result)
+- [x] **T35.3** Store message id for optional edit-in-place (T42)
+- [x] **T35.4** Smoke: Reminder intent → posted message has two default buttons (from turn result or stub)
+
+**Implementation note:** `packages/telegram/src/reminder.ts` (`postReminder`, `createReminderMessageRegistry`). `identity.ts` gained `fromChatId` (inverse of `toChatId`) since a scheduler `WakeIntent` only carries the core `chatId`, not the Telegram numeric id. Stub text only — `REMINDER_STUB_TEXT` is explicitly marked for replacement, never extended with product copy. `postReminder` has **no production caller yet**: the scheduler loop that would call `core tick` and hand it Reminder intents is T41, not built this batch (its own ticket hard-depends on T40, which landed alongside T35 in this same batch) — same "built, tested, ready, nothing to wire it to yet" situation T34's `toInlineKeyboard` was in last batch.

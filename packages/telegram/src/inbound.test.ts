@@ -1,31 +1,7 @@
-import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { migrate, openStore, SessionHub, type Store } from "@sobri/core";
+import { describe, expect, test } from "bun:test";
+import { SessionHub } from "@sobri/core";
 import { handleInboundEvent, type NormalizedInboundEvent } from "./inbound.ts";
-
-function useMigratedStore() {
-  let dir: string;
-  let store: Store | undefined;
-
-  afterEach(() => {
-    store?.close();
-    store = undefined;
-    if (dir) rmSync(dir, { recursive: true, force: true });
-  });
-
-  async function freshStore(): Promise<Store> {
-    dir = mkdtempSync(join(tmpdir(), "sobri-telegram-inbound-"));
-    const path = join(dir, "test.db");
-    const s = await openStore(path);
-    migrate(s);
-    store = s;
-    return s;
-  }
-
-  return { freshStore };
-}
+import { useMigratedStore } from "./test-helpers.ts";
 
 function messageEvent(
   chatId: number,
@@ -50,7 +26,7 @@ function callbackEvent(chatId: number, data: string): NormalizedInboundEvent {
 }
 
 describe("T32.1/T32.2 — message and callback_query enter the Session path", () => {
-  const { freshStore } = useMigratedStore();
+  const { freshStore } = useMigratedStore("inbound");
 
   test("group message creates the core chat and opens a Session", async () => {
     const store = await freshStore();
@@ -116,7 +92,7 @@ describe("T32.1/T32.2 — message and callback_query enter the Session path", ()
 });
 
 describe("T32.3 — non-group chats dropped", () => {
-  const { freshStore } = useMigratedStore();
+  const { freshStore } = useMigratedStore("inbound");
 
   test("private chat message is dropped: no core chat, no Session", async () => {
     const store = await freshStore();
@@ -147,7 +123,7 @@ describe("T32.3 — non-group chats dropped", () => {
 });
 
 describe("T32.4 — two chats independent, same chat serializes", () => {
-  const { freshStore } = useMigratedStore();
+  const { freshStore } = useMigratedStore("inbound");
 
   test("two different chats get independent Sessions", async () => {
     const store = await freshStore();

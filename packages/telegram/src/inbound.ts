@@ -56,7 +56,8 @@ export type InboundDeps = {
   readonly onTurn?: InboundTurnHook;
 };
 
-function logTurn(event: NormalizedInboundEvent): void {
+/** Exported for reuse by turn.ts (T36/T37) — the fallback for events the real turn handler doesn't special-case. */
+export function logTurn(event: NormalizedInboundEvent): void {
   console.log(
     JSON.stringify({
       event: `telegram.${event.kind}`,
