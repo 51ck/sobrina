@@ -137,3 +137,13 @@ export {
 } from "./askwithoptions.ts";
 
 export { daySummaryFacts, type DaySummaryFacts } from "./daysummary.ts";
+
+export {
+  getCharacter,
+  setCharacter,
+  CHARACTER_CATALOG,
+  UNSET_CHARACTER,
+  InvalidCharacterError,
+  type Character,
+  type CharacterId,
+} from "./character.ts";

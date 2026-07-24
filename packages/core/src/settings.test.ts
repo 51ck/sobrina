@@ -50,6 +50,7 @@ describe("T11.1 — getOrCreateChat + getSettings", () => {
       deadlineTime: null,
       timezone: DEFAULT_TIMEZONE,
       graceTokenN: DEFAULT_GRACE_TOKEN_N,
+      character: "unset",
     });
   });
 
@@ -75,6 +76,7 @@ describe("T11.1 — getOrCreateChat + getSettings", () => {
       deadlineTime: null,
       timezone: DEFAULT_TIMEZONE,
       graceTokenN: DEFAULT_GRACE_TOKEN_N,
+      character: "unset",
     });
   });
 
@@ -109,6 +111,7 @@ describe("T11.2 — updateSettings", () => {
       deadlineTime: "09:00",
       timezone: "Europe/Moscow",
       graceTokenN: 5,
+      character: "unset",
     });
     expect(getSettings(store, "chat-1")).toEqual(updated);
   });
@@ -229,6 +232,7 @@ describe("T11.4 — create → defaults → patch → read back", () => {
       deadlineTime: null,
       timezone: DEFAULT_TIMEZONE,
       graceTokenN: DEFAULT_GRACE_TOKEN_N,
+      character: "unset",
     });
 
     updateSettings(store, "chat-roundtrip", {
@@ -244,6 +248,7 @@ describe("T11.4 — create → defaults → patch → read back", () => {
       deadlineTime: "09:30",
       timezone: "Europe/Moscow",
       graceTokenN: 7,
+      character: "unset",
     });
 
     // Second open does not reset patched values.
