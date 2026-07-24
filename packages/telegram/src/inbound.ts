@@ -16,10 +16,16 @@
  * Telegram UX is group-only by product design (spec/telegram-ux.md),
  * and a reply-once-per-chat requires extra state for no Phase 1
  * benefit; dropping keeps the adapter stateless here.
+ *
+ * T34.3 — a `callback_query` with an askWithOptions `callback_data`
+ * payload gets decoded (T34) and carried on the event as
+ * `askWithOptions`; the turn stub only logs it — no ledger verb is
+ * invoked here (button Check-in wiring is T36).
  */
 import type { Bot } from "grammy";
-import { SessionHub, type Store } from "@sobri/core";
+import { SessionHub, type Store, type AskWithOptionsResult } from "@sobri/core";
 import { ensureChat, toChatId } from "./identity.ts";
+import { decodeAskWithOptionsCallback } from "./askwithoptions.ts";
 
 const GROUP_CHAT_TYPES = new Set(["group", "supergroup"]);
 
@@ -28,6 +34,7 @@ export type NormalizedInboundEvent = {
   readonly chat: { readonly id: number; readonly type: string } | undefined;
   readonly userId: number | undefined;
   readonly text: string | null;
+  readonly askWithOptions?: AskWithOptionsResult;
 };
 
 export type InboundTurnHook = (
@@ -48,6 +55,7 @@ function logTurn(event: NormalizedInboundEvent): void {
       chatId: event.chat?.id ?? null,
       userId: event.userId ?? null,
       text: event.text,
+      askWithOptions: event.askWithOptions ?? null,
     }),
   );
 }
@@ -78,12 +86,18 @@ export function wireInboundHandlers(bot: Bot, deps: InboundDeps): void {
     }),
   );
 
-  bot.on("callback_query", (ctx) =>
-    handleInboundEvent(deps, {
+  bot.on("callback_query", async (ctx) => {
+    // Best-effort ack so Telegram clears the tap spinner; a failed ack
+    // must not block the Session turn below.
+    await ctx.answerCallbackQuery().catch(() => {});
+
+    const data = ctx.callbackQuery.data;
+    await handleInboundEvent(deps, {
       kind: "callback_query",
       chat: ctx.chat ? { id: ctx.chat.id, type: ctx.chat.type } : undefined,
       userId: ctx.from?.id,
-      text: ctx.callbackQuery.data ?? null,
-    }),
-  );
+      text: data ?? null,
+      askWithOptions: data ? decodeAskWithOptionsCallback(data) : undefined,
+    });
+  });
 }
