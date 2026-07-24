@@ -44,37 +44,44 @@ function escapeHtml(text: string): string {
     .replace(/>/g, "&gt;");
 }
 
+/** Shared escape-then-send / plain-fallback-once shape for both verbs below. */
+async function sendWithFallback<T>(
+  attempt: (text: string, other: Record<string, unknown> | undefined) => Promise<T>,
+  text: string,
+  extras: Record<string, unknown> | undefined,
+): Promise<T> {
+  try {
+    return await attempt(escapeHtml(text), { ...extras, parse_mode: TELEGRAM_PARSE_MODE });
+  } catch {
+    return attempt(text, extras);
+  }
+}
+
 /** T33.2 — send with locked parse mode + escaping; T33.3 — plain-text retry once on failure. */
-export async function sendMessage(
+export function sendMessage(
   sender: OutboundSender,
   chatId: number | string,
   text: string,
   extras?: Record<string, unknown>,
 ): Promise<{ message_id: number }> {
-  try {
-    return await sender.sendMessage(chatId, escapeHtml(text), {
-      ...extras,
-      parse_mode: TELEGRAM_PARSE_MODE,
-    });
-  } catch {
-    return sender.sendMessage(chatId, text, extras);
-  }
+  return sendWithFallback(
+    (t, other) => sender.sendMessage(chatId, t, other),
+    text,
+    extras,
+  );
 }
 
 /** T33.4 — edit-in-place helper (used by Reminder chrome, T42), same escaping + fallback. */
-export async function editMessageText(
+export function editMessageText(
   sender: OutboundSender,
   chatId: number | string,
   messageId: number,
   text: string,
   extras?: Record<string, unknown>,
 ): Promise<unknown> {
-  try {
-    return await sender.editMessageText(chatId, messageId, escapeHtml(text), {
-      ...extras,
-      parse_mode: TELEGRAM_PARSE_MODE,
-    });
-  } catch {
-    return sender.editMessageText(chatId, messageId, text, extras);
-  }
+  return sendWithFallback(
+    (t, other) => sender.editMessageText(chatId, messageId, t, other),
+    text,
+    extras,
+  );
 }

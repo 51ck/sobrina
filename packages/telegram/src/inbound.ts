@@ -25,9 +25,7 @@ const GROUP_CHAT_TYPES = new Set(["group", "supergroup"]);
 
 export type NormalizedInboundEvent = {
   readonly kind: "message" | "callback_query";
-  readonly chat:
-    | { readonly id: number | string; readonly type: string }
-    | undefined;
+  readonly chat: { readonly id: number; readonly type: string } | undefined;
   readonly userId: number | undefined;
   readonly text: string | null;
 };

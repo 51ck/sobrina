@@ -1,6 +1,6 @@
 # T30 — Grammy group boot
 
-Status: ready-for-agent
+Status: resolved
 
 **Problem:** Without a running group bot entry, no Telegram MVP path is real.
 
@@ -14,7 +14,9 @@ Status: ready-for-agent
 
 **Tasks:**
 
-- [ ] **T30.1** Grammy bot factory reading `TELEGRAM_BOT_TOKEN`; fail fast if missing
-- [ ] **T30.2** Process entry / root script (e.g. `bun run bot`) starts the bot
-- [ ] **T30.3** Receive group message update → structured log (chat id, user id, text) — no core yet
-- [ ] **T30.4** Install note: Privacy Mode off; bot needs post/edit in group ([spec/telegram-ux.md](../../../spec/telegram-ux.md))
+- [x] **T30.1** Grammy bot factory reading `TELEGRAM_BOT_TOKEN`; fail fast if missing
+- [x] **T30.2** Process entry / root script (e.g. `bun run bot`) starts the bot
+- [x] **T30.3** Receive group message update → structured log (chat id, user id, text) — no core yet
+- [x] **T30.4** Install note: Privacy Mode off; bot needs post/edit in group ([spec/telegram-ux.md](../../../spec/telegram-ux.md))
+
+**Implementation note:** `packages/telegram/src/config.ts` (`loadTelegramConfig`), `bot.ts` (`createBot`), `main.ts` (`bun run bot` entry), `inbound.ts` (group-message log stub, superseded by T32's Session wiring). README documents the Privacy Mode off / post+edit permission requirement.

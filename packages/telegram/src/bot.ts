@@ -1,9 +1,9 @@
 /**
  * Grammy bot factory (T30.1). See .scratch/telegram/issues/01-grammy-group-boot.md.
  *
- * Fail-fast on a missing token happens one layer up in {@link
- * loadTelegramConfig} — this factory just turns an already-validated
- * token into a Grammy `Bot` instance.
+ * The boot entry gets its fail-fast message from {@link
+ * loadTelegramConfig}; this factory re-checks defensively since it's
+ * exported and callable directly with an unvalidated token.
  */
 import { Bot } from "grammy";
 

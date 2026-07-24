@@ -14,18 +14,15 @@
 import { getOrCreateChat, type ChatSettings } from "@sobri/core";
 import type { Store } from "@sobri/core";
 
-export function toChatId(telegramChatId: number | string): string {
+export function toChatId(telegramChatId: number): string {
   return `tg:chat:${telegramChatId}`;
 }
 
-export function toMemberId(telegramUserId: number | string): string {
+export function toMemberId(telegramUserId: number): string {
   return `tg:user:${telegramUserId}`;
 }
 
 /** T31.2 — ensure the core chat exists for a Telegram chat, first-sight or not. */
-export function ensureChat(
-  store: Store,
-  telegramChatId: number | string,
-): ChatSettings {
+export function ensureChat(store: Store, telegramChatId: number): ChatSettings {
   return getOrCreateChat(store, toChatId(telegramChatId));
 }

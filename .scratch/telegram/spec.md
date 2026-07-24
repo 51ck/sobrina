@@ -8,12 +8,12 @@ Legacy IDs **T30–T44**.
 
 Core owns the ledger, Session hub, scheduler due-checks, and `askWithOptions` types. Phase 1 still needs a live **group** Grammy path: map Telegram ids → core, deliver Reminder / Day Summary, render buttons with caption limits, run `/settings` for group admins + env bot admins, and hand Check-in / Checklist intents to durable verbs. Free text always wins for Check-in intent. No DM-primary surface; no product rule invention in the adapter.
 
-## Themes (all open)
+## Themes
 
-1. Grammy group boot — token, long-polling (or webhook later), process entry
-2. Identity bridge — Telegram chat/user → core chat/member ids
-3. Inbound → Session — group messages/callbacks wake `getOrStart`
-4. Outbound send — readable Russian; chosen parse mode; safe send
+1. Grammy group boot — token, long-polling (or webhook later), process entry (resolved)
+2. Identity bridge — Telegram chat/user → core chat/member ids (resolved)
+3. Inbound → Session — group messages/callbacks wake `getOrStart` (resolved)
+4. Outbound send — readable Russian; chosen parse mode; safe send (resolved)
 5. askWithOptions chrome — inline keyboard; enforce core caption max
 6. Reminder delivery — post Reminder + default Красавчик / Оступился
 7. Button Check-in — callback → join + record via core
