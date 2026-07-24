@@ -47,7 +47,7 @@ export type DaySummaryPostResult = {
 export async function postDaySummary(
   sender: OutboundSender,
   store: Store,
-  intent: WakeIntent,
+  intent: WakeIntent & { readonly kind: "deadline" },
 ): Promise<DaySummaryPostResult> {
   const facts = daySummaryFacts(store, intent.chatId, intent.dayKey);
   const text = formatDaySummary(facts);

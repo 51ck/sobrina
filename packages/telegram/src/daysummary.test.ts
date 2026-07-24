@@ -1,55 +1,13 @@
-import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { describe, expect, test } from "bun:test";
 import {
   closeDayAtDeadline,
   ensureOpenDay,
   joinChecklist,
-  migrate,
-  openStore,
   recordCheckIn,
-  type Store,
 } from "@sobri/core";
 import { formatDaySummary, postDaySummary } from "./daysummary.ts";
 import { toChatId, toMemberId } from "./identity.ts";
-import type { OutboundSender } from "./outbound.ts";
-
-function useMigratedStore() {
-  let dir: string;
-  let store: Store | undefined;
-
-  afterEach(() => {
-    store?.close();
-    store = undefined;
-    if (dir) rmSync(dir, { recursive: true, force: true });
-  });
-
-  async function freshStore(): Promise<Store> {
-    dir = mkdtempSync(join(tmpdir(), "sobri-telegram-daysummary-"));
-    const path = join(dir, "test.db");
-    const s = await openStore(path);
-    migrate(s);
-    store = s;
-    return s;
-  }
-
-  return { freshStore };
-}
-
-function fakeSender(): OutboundSender & { sent: unknown[][] } {
-  const sent: unknown[][] = [];
-  return {
-    sent,
-    async sendMessage(chatId, text, other) {
-      sent.push([chatId, text, other]);
-      return { message_id: 42 };
-    },
-    async editMessageText() {
-      return true;
-    },
-  };
-}
+import { fakeSender, useMigratedStore } from "./test-helpers.ts";
 
 describe("T40.2 — formatDaySummary", () => {
   test("empty Checklist -> soft line, no shame parade", () => {
@@ -92,7 +50,7 @@ describe("T40.2 — formatDaySummary", () => {
 });
 
 describe("T40.1/T40.4 — postDaySummary", () => {
-  const { freshStore } = useMigratedStore();
+  const { freshStore } = useMigratedStore("daysummary");
 
   test("empty Checklist -> one Summary message, no shame parade", async () => {
     const store = await freshStore();

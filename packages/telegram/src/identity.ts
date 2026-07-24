@@ -25,6 +25,15 @@ export function toMemberId(telegramUserId: number): string {
   return `${MEMBER_ID_PREFIX}${telegramUserId}`;
 }
 
+/** Thrown by {@link fromChatId} for a string that isn't a `tg:chat:<id>` core chatId. */
+export class InvalidCoreChatIdError extends Error {
+  override readonly name = "InvalidCoreChatIdError";
+
+  constructor(readonly coreChatId: string) {
+    super(`Not a Telegram core chatId: "${coreChatId}"`);
+  }
+}
+
 /**
  * Inverse of {@link toChatId} — needed when core hands back a bare
  * `chatId` (e.g. scheduler {@link import("@sobri/core").WakeIntent})
@@ -32,11 +41,11 @@ export function toMemberId(telegramUserId: number): string {
  */
 export function fromChatId(coreChatId: string): number {
   if (!coreChatId.startsWith(CHAT_ID_PREFIX)) {
-    throw new Error(`Not a Telegram core chatId: "${coreChatId}"`);
+    throw new InvalidCoreChatIdError(coreChatId);
   }
   const id = Number(coreChatId.slice(CHAT_ID_PREFIX.length));
   if (!Number.isInteger(id)) {
-    throw new Error(`Not a Telegram core chatId: "${coreChatId}"`);
+    throw new InvalidCoreChatIdError(coreChatId);
   }
   return id;
 }

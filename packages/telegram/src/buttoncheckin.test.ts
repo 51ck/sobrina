@@ -1,7 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { describe, expect, test } from "bun:test";
 import {
   closeDayAtDeadline,
   computeDayKey,
@@ -9,37 +6,13 @@ import {
   getCheckIn,
   getOrCreateChat,
   isOnChecklist,
-  migrate,
-  openStore,
   REMINDER_SLIP_OPTION_ID,
   REMINDER_SOBER_OPTION_ID,
   updateSettings,
-  type Store,
 } from "@sobri/core";
 import { handleButtonCheckIn, optionIdToCheckInIntent } from "./buttoncheckin.ts";
 import { toChatId, toMemberId } from "./identity.ts";
-
-function useMigratedStore() {
-  let dir: string;
-  let store: Store | undefined;
-
-  afterEach(() => {
-    store?.close();
-    store = undefined;
-    if (dir) rmSync(dir, { recursive: true, force: true });
-  });
-
-  async function freshStore(): Promise<Store> {
-    dir = mkdtempSync(join(tmpdir(), "sobri-telegram-buttoncheckin-"));
-    const path = join(dir, "test.db");
-    const s = await openStore(path);
-    migrate(s);
-    store = s;
-    return s;
-  }
-
-  return { freshStore };
-}
+import { useMigratedStore } from "./test-helpers.ts";
 
 describe("T36.1 — optionIdToCheckInIntent", () => {
   test("maps the default Reminder buttons", () => {
@@ -53,7 +26,7 @@ describe("T36.1 — optionIdToCheckInIntent", () => {
 });
 
 describe("T36.2 — handleButtonCheckIn, Day open", () => {
-  const { freshStore } = useMigratedStore();
+  const { freshStore } = useMigratedStore("buttoncheckin");
 
   test("new member joins+records sober, no reply needed", async () => {
     const store = await freshStore();
@@ -94,7 +67,7 @@ describe("T36.2 — handleButtonCheckIn, Day open", () => {
 });
 
 describe("T36.3 — handleButtonCheckIn, Day closed (late-fix path only)", () => {
-  const { freshStore } = useMigratedStore();
+  const { freshStore } = useMigratedStore("buttoncheckin");
 
   test("closed Day -> correctCheckIn used, never a fresh record", async () => {
     const store = await freshStore();

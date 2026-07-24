@@ -1,25 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { createReminderMessageRegistry, postReminder } from "./reminder.ts";
 import { toChatId } from "./identity.ts";
-import type { OutboundSender } from "./outbound.ts";
-
-function fakeSender(): OutboundSender & { sent: unknown[][] } {
-  const sent: unknown[][] = [];
-  return {
-    sent,
-    async sendMessage(chatId, text, other) {
-      sent.push([chatId, text, other]);
-      return { message_id: 777 };
-    },
-    async editMessageText() {
-      return true;
-    },
-  };
-}
+import { fakeSender } from "./test-helpers.ts";
 
 describe("T35.2/T35.4 — postReminder", () => {
   test("posts to the mapped Telegram chat with two default buttons", async () => {
-    const sender = fakeSender();
+    const sender = fakeSender(777);
     const registry = createReminderMessageRegistry();
     const result = await postReminder(
       sender,
@@ -42,7 +28,7 @@ describe("T35.2/T35.4 — postReminder", () => {
   });
 
   test("T35.3 — remembers the posted messageId in the registry", async () => {
-    const sender = fakeSender();
+    const sender = fakeSender(777);
     const registry = createReminderMessageRegistry();
     const intent = { chatId: toChatId(-1), kind: "reminder" as const, dayKey: "2024-01-01" };
     const result = await postReminder(sender, intent, registry);

@@ -36,7 +36,7 @@ export type ReminderPostResult = {
 /** T35.2/T35.3 — post the Reminder message + default buttons, remember the messageId. */
 export async function postReminder(
   sender: OutboundSender,
-  intent: WakeIntent,
+  intent: WakeIntent & { readonly kind: "reminder" },
   registry: ReminderMessageRegistry,
 ): Promise<ReminderPostResult> {
   const telegramChatId = fromChatId(intent.chatId);

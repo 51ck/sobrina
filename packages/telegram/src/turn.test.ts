@@ -1,58 +1,16 @@
-import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { describe, expect, test } from "bun:test";
 import {
   getOrCreateChat,
   isOnChecklist,
-  migrate,
-  openStore,
   REMINDER_SOBER_OPTION_ID,
-  type Store,
 } from "@sobri/core";
 import { createTurnHandler } from "./turn.ts";
 import type { NormalizedInboundEvent } from "./inbound.ts";
 import { toChatId, toMemberId } from "./identity.ts";
-import type { OutboundSender } from "./outbound.ts";
-
-function useMigratedStore() {
-  let dir: string;
-  let store: Store | undefined;
-
-  afterEach(() => {
-    store?.close();
-    store = undefined;
-    if (dir) rmSync(dir, { recursive: true, force: true });
-  });
-
-  async function freshStore(): Promise<Store> {
-    dir = mkdtempSync(join(tmpdir(), "sobri-telegram-turn-"));
-    const path = join(dir, "test.db");
-    const s = await openStore(path);
-    migrate(s);
-    store = s;
-    return s;
-  }
-
-  return { freshStore };
-}
-
-function fakeSender(): OutboundSender & { sent: unknown[][] } {
-  const sent: unknown[][] = [];
-  return {
-    sent,
-    async sendMessage(chatId, text, other) {
-      sent.push([chatId, text, other]);
-      return { message_id: 1 };
-    },
-    async editMessageText() {
-      return true;
-    },
-  };
-}
+import { fakeSender, useMigratedStore } from "./test-helpers.ts";
 
 describe("T36 — createTurnHandler, button Check-in branch", () => {
-  const { freshStore } = useMigratedStore();
+  const { freshStore } = useMigratedStore("turn");
 
   test("mapped option calls core verbs, no reply sent when nothing to say", async () => {
     const store = await freshStore();
@@ -114,7 +72,7 @@ describe("T36 — createTurnHandler, button Check-in branch", () => {
 });
 
 describe("T37 — createTurnHandler, free text never invents a Check-in", () => {
-  const { freshStore } = useMigratedStore();
+  const { freshStore } = useMigratedStore("turn");
 
   test("plain message text does not call any core Check-in verb", async () => {
     const store = await freshStore();

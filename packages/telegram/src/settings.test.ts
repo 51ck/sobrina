@@ -1,36 +1,11 @@
-import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { migrate, openStore, type Store } from "@sobri/core";
+import { describe, expect, test } from "bun:test";
 import {
   formatSettingsView,
   handleSettingsCommand,
   parseSettingsUpdate,
 } from "./settings.ts";
 import { ensureChat } from "./identity.ts";
-
-function useMigratedStore() {
-  let dir: string;
-  let store: Store | undefined;
-
-  afterEach(() => {
-    store?.close();
-    store = undefined;
-    if (dir) rmSync(dir, { recursive: true, force: true });
-  });
-
-  async function freshStore(): Promise<Store> {
-    dir = mkdtempSync(join(tmpdir(), "sobri-telegram-settings-"));
-    const path = join(dir, "test.db");
-    const s = await openStore(path);
-    migrate(s);
-    store = s;
-    return s;
-  }
-
-  return { freshStore };
-}
+import { useMigratedStore } from "./test-helpers.ts";
 
 describe("T38.3 — parseSettingsUpdate", () => {
   test("blank args -> view", () => {
@@ -129,7 +104,7 @@ describe("T38.3 — formatSettingsView", () => {
 });
 
 describe("T38.4/T38.5 — handleSettingsCommand", () => {
-  const { freshStore } = useMigratedStore();
+  const { freshStore } = useMigratedStore("settings");
 
   test("unauthorized user is rejected, no settings leak", async () => {
     const store = await freshStore();
