@@ -25,6 +25,7 @@ import type { Store } from "./store.ts";
 import { createSobriAgent } from "./agent.ts";
 import { createSobriTools } from "./tools.ts";
 import { buildInstructionsForChat } from "./characterprompt.ts";
+import { buildTurnContext, TOOL_AUTHORITY_POLICY } from "./turnpolicy.ts";
 import type { AskWithOptionsResult } from "./askwithoptions.ts";
 import type { MastraModelConfig } from "@mastra/core/llm";
 
@@ -34,9 +35,9 @@ export type SessionTurnEvent = {
   readonly kind: SessionTurnKind;
   readonly chatId: string;
   /**
-   * Captured here for a later ticket (T54 Day resolution / T55
-   * conversational Check-in) to thread through to tool calls that need
-   * to know who's speaking — not consumed by `runTurn` itself yet.
+   * Who's speaking, when the channel knows: T53's turn context states it
+   * so tool calls can name a member. Absent means the prompt tells the
+   * agent to ask who is meant rather than invent a memberId.
    */
   readonly memberId?: string;
   readonly text: string;
@@ -88,14 +89,31 @@ export type ProductionAgentFactoryDeps = {
   readonly model: MastraModelConfig;
 };
 
-/** T52.1/T52.4 — the real wiring: T61 active-Character instructions + core T24 tools. */
+/**
+ * T52.1/T52.4 — the real wiring: T61 active-Character instructions +
+ * core T24 tools. T53 layers the turn policy and this turn's tool-call
+ * context on top of the Character block — in that order, so face voice
+ * never reads as permission to skip the conflict rule.
+ */
 export function createProductionAgentFactory(
   deps: ProductionAgentFactoryDeps,
 ): (event: SessionTurnEvent) => SessionTurnAgent {
   return (event) =>
     createSobriAgent({
       model: deps.model,
-      instructions: buildInstructionsForChat(deps.store, event.chatId),
+      instructions: buildTurnInstructions(deps.store, event),
       tools: createSobriTools(deps.store),
     });
+}
+
+/** T53.1 — Character block + turn policy + turn context, in that order. */
+export function buildTurnInstructions(
+  store: Store,
+  event: SessionTurnEvent,
+): string {
+  return [
+    buildInstructionsForChat(store, event.chatId),
+    TOOL_AUTHORITY_POLICY,
+    buildTurnContext({ chatId: event.chatId, memberId: event.memberId }),
+  ].join("\n\n");
 }

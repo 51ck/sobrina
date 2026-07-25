@@ -167,8 +167,15 @@ export {
 } from "./characterprompt.ts";
 
 export {
+  TOOL_AUTHORITY_POLICY,
+  buildTurnContext,
+  type TurnContextIds,
+} from "./turnpolicy.ts";
+
+export {
   runTurn,
   createProductionAgentFactory,
+  buildTurnInstructions,
   type SessionTurnKind,
   type SessionTurnEvent,
   type TurnResult,

@@ -1,10 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { RequestContext } from "@mastra/core/request-context";
-import { migrate } from "./migrate.ts";
-import { openStore, type Store } from "./store.ts";
+import { describe, expect, test } from "bun:test";
 import { getCheckIn } from "./checkin.ts";
 import { createSobriTools } from "./tools.ts";
 import { SessionHub } from "./session.ts";
@@ -14,30 +8,7 @@ import {
   type SessionTurnAgent,
   type SessionTurnEvent,
 } from "./sessionturn.ts";
-
-function useMigratedStore() {
-  let dir: string;
-  let store: Store | undefined;
-
-  afterEach(() => {
-    store?.close();
-    store = undefined;
-    if (dir) rmSync(dir, { recursive: true, force: true });
-  });
-
-  async function freshStore(): Promise<Store> {
-    dir = mkdtempSync(join(tmpdir(), "sobri-sessionturn-"));
-    const path = join(dir, "test.db");
-    const s = await openStore(path);
-    migrate(s);
-    store = s;
-    return s;
-  }
-
-  return { freshStore };
-}
-
-const toolCtx = { requestContext: new RequestContext() };
+import { toolCtx, useMigratedStore } from "./test-helpers.ts";
 
 describe("T52.2/T52.3 — runTurn mutex", () => {
   test("overlapping turns for the same chat serialize", async () => {
@@ -114,7 +85,7 @@ describe("T52.2/T52.3 — runTurn mutex", () => {
 });
 
 describe("T52.1/T52.5 — tool-forced path records a Check-in via core T24 tools", () => {
-  const { freshStore } = useMigratedStore();
+  const { freshStore } = useMigratedStore("sessionturn");
 
   test("agent's generate() calls a real core tool -> row lands in temp DB", async () => {
     const store = await freshStore();
@@ -151,7 +122,7 @@ describe("T52.1/T52.5 — tool-forced path records a Check-in via core T24 tools
 });
 
 describe("T52.1/T52.4 — createProductionAgentFactory", () => {
-  const { freshStore } = useMigratedStore();
+  const { freshStore } = useMigratedStore("sessionturn");
 
   test("wires chat instructions + tools without touching the network", async () => {
     const store = await freshStore();
