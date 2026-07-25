@@ -18,6 +18,7 @@ import {
 import {
   CHECK_IN_POLICY,
   DAY_RESOLUTION_POLICY,
+  DAY_SUMMARY_POLICY,
   REMINDER_VOICE_POLICY,
   TOOL_AUTHORITY_POLICY,
   buildTurnPolicy,
@@ -151,8 +152,11 @@ describe("T56.3 — policy set per turn kind", () => {
     ]);
   });
 
-  test("a deadline turn gets no Check-in dialogue rules either (T57 fills it in)", () => {
-    expect(buildTurnPolicy("deadline")).toEqual([TOOL_AUTHORITY_POLICY]);
+  test("a deadline turn gets Day Summary rules, never the Check-in ones", () => {
+    expect(buildTurnPolicy("deadline")).toEqual([
+      TOOL_AUTHORITY_POLICY,
+      DAY_SUMMARY_POLICY,
+    ]);
   });
 
   test("T56.4 — the Reminder turn is told to write nothing", () => {

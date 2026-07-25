@@ -136,7 +136,11 @@ export {
   type AskWithOptionsResult,
 } from "./askwithoptions.ts";
 
-export { daySummaryFacts, type DaySummaryFacts } from "./daysummary.ts";
+export {
+  daySummaryFacts,
+  formatDaySummaryFallback,
+  type DaySummaryFacts,
+} from "./daysummary.ts";
 
 export {
   getCharacter,
@@ -177,6 +181,7 @@ export {
   DAY_RESOLUTION_POLICY,
   CHECK_IN_POLICY,
   REMINDER_VOICE_POLICY,
+  DAY_SUMMARY_POLICY,
   buildTurnPolicy,
   buildTurnContext,
   type TurnContextIds,
@@ -190,6 +195,9 @@ export {
   reminderFallbackTurn,
   createReminderTurnRunner,
   buildReminderTurnInput,
+  createSummaryTurnRunner,
+  buildSummaryTurnInput,
+  daySummaryFallbackTurn,
   REMINDER_FALLBACK_TEXT,
   type ReminderWake,
   type ReminderTurnRunnerDeps,

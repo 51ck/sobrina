@@ -20,3 +20,5 @@ Status: resolved
 - [x] **T40.4** Smoke: closed Day with fixtures → one Summary message; empty Checklist → no shame parade (per core empty flag)
 
 **Implementation note:** `packages/telegram/src/daysummary.ts` (`formatDaySummary`, `postDaySummary`). **T40.3 locked: plain post, not a reply** — spec/telegram-ux.md calls Summary "a normal post after Deadline", and there's no single reliable Reminder message to thread under (a chat can have many Check-ins/edits between Reminder and Deadline). Stub text is counts-only (`Трезвые: N` / `Оступились: M`), no member names (no Telegram profile lookup built), no Antistreak. Same documented gap as T35: `postDaySummary` has no production caller yet — that's T41 (scheduler loop), not in this batch.
+
+**Superseded by agent T57** ([../agent/issues/08-day-summary-narration.md](../agent/issues/08-day-summary-narration.md)): `formatDaySummary` moved into core as `formatDaySummaryFallback`. `postDaySummary` now posts the Summary Session turn it is handed (`runTurn` with `kind: "deadline"`), falling back to core's factual text only when that turn failed; this module authors no Summary copy.

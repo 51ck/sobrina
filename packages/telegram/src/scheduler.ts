@@ -19,6 +19,7 @@
  * if this becomes a real memory concern at scale.
  */
 import {
+  daySummaryFallbackTurn,
   reminderFallbackTurn,
   tick,
   type SessionHub,
@@ -49,6 +50,11 @@ export type SchedulerLoopDeps = {
    * from core, never from this adapter.
    */
   readonly runReminderTurn?: (intent: WakeIntent) => Promise<TurnResult>;
+  /**
+   * Agent T57 — same contract for the Deadline wake's Day Summary turn.
+   * Absent means core's plain factual Summary is posted instead.
+   */
+  readonly runSummaryTurn?: (intent: WakeIntent) => Promise<TurnResult>;
   readonly now?: () => Date;
 };
 
@@ -57,24 +63,31 @@ function intentKey(intent: WakeIntent): string {
 }
 
 /**
- * Agent T56 — run the core Reminder turn, falling back to core's plain
- * Reminder if it throws (model error, or an over-long custom label
- * rejected by core T22). The wake is already marked fired by then, so an
- * unhandled throw here would mean **no** Reminder in that chat for that
- * Day — worse for the rhythm than a voiceless one. Only the turn is
- * guarded: a failing `sendMessage` is the outbound path's own problem
- * (T33) and must still surface.
+ * Agent T56/T57 — run a scheduler wake's Session turn, falling back to
+ * core's plain text if it throws (model error, or an over-long custom
+ * label rejected by core T22). The wake is already marked fired by then,
+ * so an unhandled throw here would mean **nothing** posted in that chat
+ * for that Day — worse for the rhythm than a voiceless post. Only the
+ * turn is guarded: a failing `sendMessage` is the outbound path's own
+ * problem (T33) and must still surface.
+ *
+ * `undefined` runner (no agent wired, e.g. in tests) takes the same
+ * fallback, so both paths post core copy and never adapter copy.
  */
-async function reminderTurnOrFallback(
-  deps: SchedulerLoopDeps,
+async function turnOrFallback(
+  run: ((intent: WakeIntent) => Promise<TurnResult>) | undefined,
   intent: WakeIntent,
+  fallback: () => TurnResult,
 ): Promise<TurnResult> {
-  if (deps.runReminderTurn === undefined) return reminderFallbackTurn();
+  if (run === undefined) return fallback();
   try {
-    return await deps.runReminderTurn(intent);
+    return await run(intent);
   } catch (err: unknown) {
-    console.error("scheduler loop: Reminder turn failed, posting fallback", err);
-    return reminderFallbackTurn();
+    console.error(
+      `scheduler loop: ${intent.kind} turn failed, posting fallback`,
+      err,
+    );
+    return fallback();
   }
 }
 
@@ -97,10 +110,17 @@ export async function runSchedulerTick(
         deps.sender,
         intent,
         deps.reminderRegistry,
-        await reminderTurnOrFallback(deps, intent),
+        await turnOrFallback(deps.runReminderTurn, intent, reminderFallbackTurn),
       );
     } else {
-      await postDaySummary(deps.sender, deps.store, intent);
+      await postDaySummary(
+        deps.sender,
+        deps.store,
+        intent,
+        await turnOrFallback(deps.runSummaryTurn, intent, () =>
+          daySummaryFallbackTurn(deps.store, intent.chatId, intent.dayKey),
+        ),
+      );
     }
     processed.push(intent);
   }

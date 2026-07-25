@@ -24,6 +24,7 @@
  */
 import {
   createReminderTurnRunner,
+  createSummaryTurnRunner,
   loadAgentModelId,
   loadFoundationConfig,
   migrate,
@@ -70,18 +71,20 @@ export async function main(
     onTurn: createTurnHandler({ store, sender: bot.api, reminderRegistry }),
   });
 
+  const turnRunnerDeps = {
+    store,
+    hub: sessionHub,
+    model: loadAgentModelId(env),
+  };
   startSchedulerLoop({
     store,
     hub: sessionHub,
     sender: bot.api,
     reminderRegistry,
-    // Agent T56 — core runs the Reminder Session turn; this process only
-    // posts what it returns.
-    runReminderTurn: createReminderTurnRunner({
-      store,
-      hub: sessionHub,
-      model: loadAgentModelId(env),
-    }),
+    // Agent T56/T57 — core runs the Reminder and Summary Session turns;
+    // this process only posts what they return.
+    runReminderTurn: createReminderTurnRunner(turnRunnerDeps),
+    runSummaryTurn: createSummaryTurnRunner(turnRunnerDeps),
   });
 
   await bot.start({

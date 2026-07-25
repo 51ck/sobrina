@@ -116,6 +116,30 @@ export const REMINDER_VOICE_POLICY = `
 `.trim();
 
 /**
+ * T57.1/T57.2/T57.3 — Day Summary narration. See
+ * .scratch/agent/issues/08-day-summary-narration.md,
+ * spec/daily-rhythm.md (Day Summary), spec/stats.md (Voice),
+ * spec/character.md, CONTEXT.md.
+ *
+ * Only added to a `deadline` turn. The fact bundle it names
+ * (`daySummaryFacts`, core T23) deliberately has **no** Antistreak field,
+ * so "don't lead with the scoreboard" is a property of the data as well as
+ * a prompt rule — this block's job is to stop the agent reaching for
+ * `fullStats` to reconstruct one.
+ */
+export const DAY_SUMMARY_POLICY = `
+Сводка дня (после Дедлайна):
+- Сначала вызови daySummaryFacts за этот День. Всё, что ты говоришь про день, — из этого результата: кто был трезв, кто оступился, пуст ли Чек-лист, тихий ли день. Ничего не добавляй по памяти.
+- Не зови fullStats ради Сводки и не собирай серии срывов: Антистрика в Сводке нет вообще — ни первой строкой, ни последней, ни намёком.
+- Есть трезвые — короткая радость по делу, по-человечески, без пустого чирлидерства и без вручения медалей.
+- Оступившиеся — максимум ровная поддержка одной фразой. Никаких списков «кто сорвался», никаких разборов и сравнений между людьми.
+- quiet true (в Чек-листе есть люди, но трезвых отметок нет) — одна мягкая фраза без укора: день тихий, идём дальше. Не молчи и не устраивай разбор.
+- checklistEmpty true — просто скажи, что отмечаться пока некому, без грусти и без агитации.
+- Кто-то получил срыв автоматически на Дедлайне — это честный учёт, а не приговор: так и говори, спокойно, и напомни, что поздний фикс ещё возможен, если инструмент это подтвердил.
+- Одна Сводка — одно сообщение. Не расписывай на абзацы и не задавай в ней вопросов.
+`.trim();
+
+/**
  * T56.3 — the policy blocks for one turn kind. A scheduler wake swaps the
  * Check-in dialogue rules out: nobody has spoken yet, so intent mapping
  * and Day resolution have nothing to act on — and a conversational turn
@@ -126,10 +150,9 @@ export function buildTurnPolicy(kind: SessionTurnKind): readonly string[] {
     case "reminder":
       return [TOOL_AUTHORITY_POLICY, REMINDER_VOICE_POLICY];
     case "deadline":
-      // T57 adds the Day Summary block here. Until then a Deadline turn
-      // gets the conflict rule only — never the Check-in dialogue rules,
-      // which would invite it to record on a Day that just closed.
-      return [TOOL_AUTHORITY_POLICY];
+      // Never the Check-in dialogue rules: the Day just closed, and
+      // inviting a record on it would be a write the ledger rejects.
+      return [TOOL_AUTHORITY_POLICY, DAY_SUMMARY_POLICY];
     default:
       return [TOOL_AUTHORITY_POLICY, DAY_RESOLUTION_POLICY, CHECK_IN_POLICY];
   }

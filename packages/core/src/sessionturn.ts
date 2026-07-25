@@ -24,6 +24,7 @@ import type { SessionHub } from "./session.ts";
 import type { Store } from "./store.ts";
 import { computeDayKey } from "./day.ts";
 import { getOrCreateChat } from "./settings.ts";
+import { daySummaryFacts, formatDaySummaryFallback } from "./daysummary.ts";
 import { createSobriAgent } from "./agent.ts";
 import { createSobriTools } from "./tools.ts";
 import { buildInstructionsForChat } from "./characterprompt.ts";
@@ -157,7 +158,7 @@ export function buildReminderTurnInput(dayKey: string): string {
   return `Сработало Напоминание за День ${dayKey}. Напиши короткое Напоминание в чат своим голосом.`;
 }
 
-/** The scheduler wake fields a Reminder turn needs — `WakeIntent` (core T21) satisfies it structurally. */
+/** The scheduler wake fields a Reminder or Summary turn needs — `WakeIntent` (core T21) satisfies it structurally. */
 export type ReminderWake = {
   readonly chatId: string;
   readonly dayKey: string;
@@ -166,6 +167,40 @@ export type ReminderWake = {
 export type ReminderTurnRunnerDeps = ProductionAgentFactoryDeps & {
   readonly hub: SessionHub;
 };
+
+/**
+ * T57.1 — the turn input for a Deadline wake. Names the Day so the agent
+ * has a `dayKey` to pass to `daySummaryFacts`, and says where the facts
+ * come from; the Summary's actual constraints are policy, not input.
+ */
+export function buildSummaryTurnInput(dayKey: string): string {
+  return `День ${dayKey} закрыт на Дедлайне. Сводка за этот День — сначала возьми факты инструментом daySummaryFacts.`;
+}
+
+/** T57 — plain factual Summary for a failed Summary turn; see {@link formatDaySummaryFallback}. */
+export function daySummaryFallbackTurn(
+  store: Store,
+  chatId: string,
+  dayKey: string,
+): TurnResult {
+  return { text: formatDaySummaryFallback(daySummaryFacts(store, chatId, dayKey)) };
+}
+
+/** T57.1 — the Day Summary Session turn, ready for a scheduler loop to call. Core owns the turn; the adapter posts it. */
+export function createSummaryTurnRunner(
+  deps: ReminderTurnRunnerDeps,
+): (wake: ReminderWake) => Promise<TurnResult> {
+  const createAgent = createProductionAgentFactory(deps);
+  return (wake) =>
+    runTurn(
+      { hub: deps.hub, createAgent },
+      {
+        kind: "deadline",
+        chatId: wake.chatId,
+        text: buildSummaryTurnInput(wake.dayKey),
+      },
+    );
+}
 
 /**
  * T56.1 — the Reminder Session turn, ready for a scheduler loop to call.

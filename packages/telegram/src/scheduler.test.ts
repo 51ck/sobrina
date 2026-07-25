@@ -140,6 +140,45 @@ describe("T41.3 — runSchedulerTick, Deadline", () => {
   });
 });
 
+describe("T57.1 — runSchedulerTick posts the injected Summary turn", () => {
+  test("agent Summary text is posted; a failing turn falls back to core's factual one", async () => {
+    const store = await freshStore();
+    const coreChatId = toChatId(-260);
+    getOrCreateChat(store, coreChatId);
+    updateSettings(store, coreChatId, {
+      reminderTime: "21:00",
+      deadlineTime: "09:00",
+      timezone: "UTC",
+    });
+
+    const sender = fakeSender();
+    const deps = {
+      store,
+      hub: new SessionHub(),
+      sender,
+      reminderRegistry: createReminderMessageRegistry(),
+      now: () => new Date("2024-01-01T09:00:00.000Z"),
+    };
+
+    await runSchedulerTick(
+      { ...deps, runSummaryTurn: async () => ({ text: "Сводка голосом Собри." }) },
+      new Set(),
+    );
+    expect(sender.sent[0]?.[1]).toBe("Сводка голосом Собри.");
+
+    await runSchedulerTick(
+      {
+        ...deps,
+        now: () => new Date("2024-01-02T09:00:00.000Z"),
+        runSummaryTurn: () => Promise.reject(new Error("model exploded")),
+      },
+      new Set(),
+    );
+    // Core's plain Summary for an empty Checklist, not adapter copy.
+    expect(sender.sent[1]?.[1]).toBe("Сегодня в Чек-листе никого не было.");
+  });
+});
+
 describe("T41.4 — dedup guard", () => {
   test("same due minute ticked twice does not double-post", async () => {
     const store = await freshStore();
