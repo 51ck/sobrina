@@ -165,3 +165,14 @@ export {
   FACE_CARDS,
   type FaceCard,
 } from "./characterprompt.ts";
+
+export {
+  runTurn,
+  createProductionAgentFactory,
+  type SessionTurnKind,
+  type SessionTurnEvent,
+  type TurnResult,
+  type SessionTurnAgent,
+  type RunTurnDeps,
+  type ProductionAgentFactoryDeps,
+} from "./sessionturn.ts";

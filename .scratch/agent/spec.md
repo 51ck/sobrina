@@ -8,11 +8,11 @@ Legacy IDs **T50–T62**.
 
 Core exposes durable verbs + T24 tool bindings; telegram delivers I/O. Phase 1 still needs the **person**: Mastra agent with character, Session-turn generate loop, Check-in conversation via tools, Day resolution asks, Reminder/Summary voice constraints, and full-stats narration — without inventing ledger outcomes, leading with Antistreak, or shipping Profile/Diary (Phase 2).
 
-## Themes (all open)
+## Themes
 
-1. Mastra agent bootstrap — MODEL_ID / provider wiring in `@sobri/core`
-2. Character + authority prompts — baseline from character.md / agent.md; face catalog pack (T61)
-3. Session turn loop — tools from core T24; mutex via core T20
+1. Mastra agent bootstrap — MODEL_ID / provider wiring in `@sobri/core` (resolved)
+2. Character + authority prompts — baseline from character.md / agent.md; face catalog pack (T61) (resolved)
+3. Session turn loop — tools from core T24; mutex via core T20 (resolved)
 4. Conflict rule — ledger/tool results win
 5. Day resolution in dialogue — core T19 helper; ask if unclear
 6. Conversational Check-in — record / late fix via tools only
@@ -21,7 +21,7 @@ Core exposes durable verbs + T24 tool bindings; telegram delivers I/O. Phase 1 s
 9. Progress / full stats narration — core T18 bundle only
 10. Phase 1 memory stub — no Profile/Diary tables; empty/no-op injection
 11. Integration smoke — Session + tools + outbound handoff
-12. Face prompt pack — active Character + other faces as same-instance blurbs (T61)
+12. Face prompt pack — active Character + other faces as same-instance blurbs (T61) (resolved)
 13. Diary Character mark — Phase 2; silent append on set/change (T62)
 
 ## Suggested build order
