@@ -11,6 +11,13 @@
  * `setCharacter` here — the admin custom title sync is Telegram I/O
  * (`ctx.api`, `ctx.me.id`), so it stays in `wireSettingsCommand`, using
  * `character.ts`'s `syncAdminTitle` (T44.3/T44.4).
+ *
+ * An authorized `/settings` with no args now opens `settingsmenu.ts`'s
+ * button menu instead of this module's plain-text view — the text view
+ * (`formatSettingsView`) and the `field value` update path stay exactly
+ * as they were, both still reachable by typing. The shared field
+ * catalog and value formatters live in `settingsmenu.ts` (imported back
+ * here) so that module doesn't have to import this one.
  */
 import {
   getOrCreateChat,
@@ -28,13 +35,18 @@ import type { Bot } from "grammy";
 import { ensureChat, toChatId } from "./identity.ts";
 import { isGroupChat } from "./inbound.ts";
 import { resolveIsAuthorized, type AdminApi } from "./authz.ts";
-import { CHARACTER_CODE_NAMES, syncAdminTitle, type TitleSyncApi } from "./character.ts";
+import { syncAdminTitle, type TitleSyncApi } from "./character.ts";
+import {
+  buildMainMenu,
+  formatCharacter,
+  formatClockTime,
+  SETTINGS_FIELDS,
+  UNAUTHORIZED_REPLY,
+} from "./settingsmenu.ts";
 
-const UNAUTHORIZED_REPLY =
-  "Эта команда доступна только администраторам чата.";
 const GROUP_ONLY_REPLY = "Настройки доступны только в группах.";
 
-const FIELD_NAMES = new Set(["reminder", "deadline", "tz", "n", "character"]);
+const FIELD_NAMES = new Set<string>(SETTINGS_FIELDS);
 
 export type SettingsParseResult =
   | { readonly kind: "view" }
@@ -78,15 +90,6 @@ export function parseSettingsUpdate(argsText: string): SettingsParseResult {
     default:
       return { kind: "error", message: `Неизвестное поле "${rawField}".` };
   }
-}
-
-function formatClockTime(time: string | null): string {
-  return time ?? "не задано";
-}
-
-function formatCharacter(character: string): string {
-  if (character === "unset") return "не выбран";
-  return CHARACTER_CODE_NAMES[character as CharacterId] ?? character;
 }
 
 /** T38.3/T44.1 — current Reminder, Deadline, TZ, N (заморозка), Character in Russian. */
@@ -174,12 +177,26 @@ export function wireSettingsCommand(bot: Bot, deps: SettingsDeps): void {
       return;
     }
 
+    const userId = ctx.from?.id;
     const isAuthorized = await resolveIsAuthorized(
       ctx.api as AdminApi,
       chat.id,
-      ctx.from?.id,
+      userId,
       deps.envAdminIds,
     );
+
+    // A plain "/settings" (no args) from an authorized admin opens the
+    // button menu instead of the text view — `userId` is defined here
+    // because `isAuthorized` can only be true when `resolveIsAuthorized`
+    // saw a real caller id. `field value` text updates keep going
+    // through `handleSettingsCommand` unchanged (T38's text path stays
+    // fully functional).
+    if (isAuthorized && userId !== undefined && parseSettingsUpdate(ctx.match).kind === "view") {
+      const { text, keyboard } = buildMainMenu(ensureChat(deps.store, chat.id), userId);
+      await ctx.reply(text, { reply_markup: keyboard });
+      return;
+    }
+
     const result = handleSettingsCommand(deps.store, {
       telegramChatId: chat.id,
       isAuthorized,
