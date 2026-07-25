@@ -88,3 +88,23 @@ export function daySummaryFacts(
     quiet: !checklistEmpty && soberMemberIds.length === 0,
   };
 }
+
+const EMPTY_CHECKLIST_SUMMARY = "Сегодня в Чек-листе никого не было.";
+const QUIET_DAY_SUMMARY = "Тихий день — трезвых отметок не было.";
+
+/**
+ * T57 — plain factual Summary for the one case a channel has nothing
+ * better to post: the Summary turn itself failed. Moved here from
+ * `@sobri/telegram` when T57 made Summary voice the agent's job, so the
+ * adapter authors no Summary copy at all (same move T56 made for the
+ * Reminder). Counts only — never names who slipped, never an Antistreak
+ * line, and the quiet Day still gets a soft line rather than silence.
+ */
+export function formatDaySummaryFallback(facts: DaySummaryFacts): string {
+  if (facts.checklistEmpty) return EMPTY_CHECKLIST_SUMMARY;
+  if (facts.quiet) return QUIET_DAY_SUMMARY;
+  return [
+    `Трезвые: ${facts.soberMemberIds.length}`,
+    `Оступились: ${facts.slipMemberIds.length}`,
+  ].join("\n");
+}

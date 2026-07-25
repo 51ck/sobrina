@@ -136,7 +136,11 @@ export {
   type AskWithOptionsResult,
 } from "./askwithoptions.ts";
 
-export { daySummaryFacts, type DaySummaryFacts } from "./daysummary.ts";
+export {
+  daySummaryFacts,
+  formatDaySummaryFallback,
+  type DaySummaryFacts,
+} from "./daysummary.ts";
 
 export {
   getCharacter,
@@ -149,6 +153,12 @@ export {
 } from "./character.ts";
 
 export { createSobriTools, type SobriTools } from "./tools.ts";
+
+export {
+  resolveCheckInDay,
+  type ChatDayResolution,
+  type DayWriteAccess,
+} from "./checkinday.ts";
 
 export {
   createSobriAgent,
@@ -167,8 +177,30 @@ export {
 } from "./characterprompt.ts";
 
 export {
+  TOOL_AUTHORITY_POLICY,
+  DAY_RESOLUTION_POLICY,
+  CHECK_IN_POLICY,
+  REMINDER_VOICE_POLICY,
+  DAY_SUMMARY_POLICY,
+  buildTurnPolicy,
+  buildTurnContext,
+  type TurnContextIds,
+} from "./turnpolicy.ts";
+
+export {
   runTurn,
   createProductionAgentFactory,
+  buildTurnInstructions,
+  reminderDefaultOptions,
+  reminderFallbackTurn,
+  createReminderTurnRunner,
+  buildReminderTurnInput,
+  createSummaryTurnRunner,
+  buildSummaryTurnInput,
+  daySummaryFallbackTurn,
+  REMINDER_FALLBACK_TEXT,
+  type ReminderWake,
+  type ReminderTurnRunnerDeps,
   type SessionTurnKind,
   type SessionTurnEvent,
   type TurnResult,

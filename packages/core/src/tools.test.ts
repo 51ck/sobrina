@@ -1,42 +1,16 @@
-import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { RequestContext } from "@mastra/core/request-context";
+import { describe, expect, test } from "bun:test";
 import { getCheckIn } from "./checkin.ts";
 import { closeDay, ensureOpenDay } from "./day.ts";
-import { migrate } from "./migrate.ts";
-import { openStore, type Store } from "./store.ts";
 import { createSobriTools } from "./tools.ts";
-
-/** Shared temp DB harness — mirrors checkin.test.ts / day.test.ts pattern. */
-function useMigratedStore() {
-  let dir: string;
-  let store: Store | undefined;
-
-  afterEach(() => {
-    store?.close();
-    store = undefined;
-    if (dir) rmSync(dir, { recursive: true, force: true });
-  });
-
-  async function freshStore(): Promise<Store> {
-    dir = mkdtempSync(join(tmpdir(), "sobri-tools-"));
-    const path = join(dir, "test.db");
-    const s = await openStore(path);
-    migrate(s);
-    store = s;
-    return s;
-  }
-
-  return { freshStore };
-}
-
-/** Minimal execution context — no live model, mocked tool exec (T24 Done-when). */
-const ctx = { requestContext: new RequestContext() };
+import { grantGraceToken, hasGraceToken } from "./grace.ts";
+import {
+  seedSameCalendarChat,
+  toolCtx as ctx,
+  useMigratedStore,
+} from "./test-helpers.ts";
 
 describe("T24.1 — createSobriTools (register list)", () => {
-  const { freshStore } = useMigratedStore();
+  const { freshStore } = useMigratedStore("tools");
 
   test("returns every documented tool, each with an id and a description", async () => {
     const store = await freshStore();
@@ -65,7 +39,7 @@ describe("T24.1 — createSobriTools (register list)", () => {
 });
 
 describe("T24.2/T24.5 — Check-in + Checklist tools (smoke: write visible in temp DB)", () => {
-  const { freshStore } = useMigratedStore();
+  const { freshStore } = useMigratedStore("tools");
 
   test("recordCheckIn tool writes a row visible via getCheckIn", async () => {
     const store = await freshStore();
@@ -105,7 +79,64 @@ describe("T24.2/T24.5 — Check-in + Checklist tools (smoke: write visible in te
       ctx,
     );
 
-    expect((result as { status: string }).status).toBe("sober");
+    expect(result).toMatchObject({
+      checkIn: { status: "sober" },
+      // T55.3 — nothing was spent on this slip (no token was held), so no
+      // refund may be claimed.
+      graceTokenRefunded: false,
+      hasGraceToken: false,
+    });
+  });
+
+  test("T55.3 — correctCheckIn reports a real refund, and only a real one", async () => {
+    const store = await freshStore();
+    const tools = createSobriTools(store);
+    const { todayKey } = seedSameCalendarChat(store, "chat-1");
+    grantGraceToken(store, "chat-1", "member-1");
+    ensureOpenDay(store, "chat-1", todayKey);
+    await tools.recordCheckIn.execute!(
+      { chatId: "chat-1", memberId: "member-1", dayKey: todayKey, intent: "slip" },
+      ctx,
+    );
+    expect(hasGraceToken(store, "chat-1", "member-1")).toBe(false);
+    closeDay(store, "chat-1", todayKey);
+
+    const fixed = await tools.correctCheckIn.execute!(
+      { chatId: "chat-1", memberId: "member-1", dayKey: todayKey, intent: "sober" },
+      ctx,
+    );
+
+    expect(fixed).toMatchObject({
+      checkIn: { status: "sober", spentGraceToken: false },
+      graceTokenRefunded: true,
+      hasGraceToken: true,
+    });
+  });
+
+  test("T55.3 — a member who already holds a token is not told one came back", async () => {
+    // refundGraceToken is cap-1: the token is already present, so this
+    // correction gives nothing back even though the old row spent one.
+    const store = await freshStore();
+    const tools = createSobriTools(store);
+    const { todayKey } = seedSameCalendarChat(store, "chat-1");
+    grantGraceToken(store, "chat-1", "member-1");
+    ensureOpenDay(store, "chat-1", todayKey);
+    await tools.recordCheckIn.execute!(
+      { chatId: "chat-1", memberId: "member-1", dayKey: todayKey, intent: "slip" },
+      ctx,
+    );
+    closeDay(store, "chat-1", todayKey);
+    grantGraceToken(store, "chat-1", "member-1"); // re-earned meanwhile
+
+    const fixed = await tools.correctCheckIn.execute!(
+      { chatId: "chat-1", memberId: "member-1", dayKey: todayKey, intent: "sober" },
+      ctx,
+    );
+
+    expect(fixed).toMatchObject({
+      graceTokenRefunded: false,
+      hasGraceToken: true,
+    });
   });
 
   test("join/leave/removeFromChecklist tools round-trip membership", async () => {
@@ -134,7 +165,7 @@ describe("T24.2/T24.5 — Check-in + Checklist tools (smoke: write visible in te
 });
 
 describe("T24.3 — settings/stats/Day resolution tools", () => {
-  const { freshStore } = useMigratedStore();
+  const { freshStore } = useMigratedStore("tools");
 
   test("getSettings / updateSettings tools round-trip", async () => {
     const store = await freshStore();
@@ -168,8 +199,13 @@ describe("T24.3 — settings/stats/Day resolution tools", () => {
   test("resolveDay tool falls back to the current/upcoming Day when nothing else applies", async () => {
     const store = await freshStore();
     const tools = createSobriTools(store);
-    const result = await tools.resolveDay.execute!({ chatId: "chat-1" }, ctx);
+    const result = await tools.resolveDay.execute!(
+      { chatId: "chat-1", memberId: "member-1" },
+      ctx,
+    );
     expect(result).toHaveProperty("dayKey");
+    // T54.3 — Day not opened yet, so an ordinary record opens it.
+    expect(result).toMatchObject({ accepts: "record" });
   });
 
   test("resolveDay tool accepts an explicit day that is still open (not yet closed)", async () => {
@@ -183,16 +219,17 @@ describe("T24.3 — settings/stats/Day resolution tools", () => {
     ensureOpenDay(store, "chat-1", today);
 
     const result = await tools.resolveDay.execute!(
-      { chatId: "chat-1", explicitDay: today },
+      { chatId: "chat-1", memberId: "member-1", explicitDay: today },
       ctx,
     );
 
-    expect(result).toEqual({ dayKey: today });
+    // T54.3 — an open Day accepts recordCheckIn.
+    expect(result).toEqual({ dayKey: today, accepts: "record" });
   });
 });
 
 describe("T24.4 — askWithOptions + daySummaryFacts tools", () => {
-  const { freshStore } = useMigratedStore();
+  const { freshStore } = useMigratedStore("tools");
 
   test("askWithOptions tool builds a validated request", async () => {
     const store = await freshStore();
