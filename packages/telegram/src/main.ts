@@ -10,7 +10,10 @@
  * `/remove`, `/help`, `/progress`) are wired **before** the generic
  * `message` catch-all: Grammy's Composer stops at the first handler
  * that doesn't call `next()`, so a command-specific handler registered
- * after the catch-all would never run.
+ * after the catch-all would never run. Same rule for `wireSettingsMenu`'s
+ * `settings:`-prefixed `callback_query` filter — it must run before
+ * `wireInboundHandlers`' unconditional `callback_query` catch-all, or the
+ * catch-all would consume every settings-menu button tap first.
  *
  * `MODEL_ID` is required here (core `loadAgentModelId`): since agent T56
  * the Reminder is a real Session turn in the chat's Character voice, so a
@@ -35,6 +38,7 @@ import { loadTelegramConfig } from "./config.ts";
 import { createBot } from "./bot.ts";
 import { wireInboundHandlers } from "./inbound.ts";
 import { wireSettingsCommand } from "./settings.ts";
+import { wireSettingsMenu } from "./settingsmenu.ts";
 import { wireChecklistCommands } from "./checklist.ts";
 import { wireHelpCommands } from "./help.ts";
 import { createTurnHandler } from "./turn.ts";
@@ -61,6 +65,10 @@ export async function main(
 
   wireHelpCommands(bot, { store });
   wireSettingsCommand(bot, { store, envAdminIds: telegramConfig.adminIds });
+  // Button-menu callbacks, same admin gate as the command above — must be
+  // wired before wireInboundHandlers' unconditional callback_query
+  // catch-all (see settingsmenu.ts's wireSettingsMenu doc comment).
+  wireSettingsMenu(bot, { store, envAdminIds: telegramConfig.adminIds });
   wireChecklistCommands(bot, { store, envAdminIds: telegramConfig.adminIds });
 
   const sessionHub = new SessionHub();
