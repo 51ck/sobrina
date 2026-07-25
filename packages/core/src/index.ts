@@ -156,3 +156,8 @@ export {
   MissingModelEnvError,
   type CreateSobriAgentOptions,
 } from "./agent.ts";
+
+export {
+  SOBRI_PEER_FOUNDATION,
+  buildBaseInstructions,
+} from "./characterprompt.ts";
