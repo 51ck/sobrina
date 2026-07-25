@@ -20,6 +20,12 @@
  * T21), not conversational; an agent tool that lets the model manually
  * fire a Deadline would let narrative bypass the ledger's own timing,
  * which is exactly what spec/agent.md's conflict rule rules out.
+ *
+ * Also deliberately absent (T59, Phase 1 memory stub): any Profile /
+ * Diary write, recall, or refactor tool. Phase 1 ships no Profile/Diary
+ * tables at all (spec/memory.md, ADR 0003) — Phase 2 (agent T62/T63)
+ * adds them here as new tools once the schema exists; there is nothing
+ * to stub or no-op today because there is no verb yet to wrap.
  */
 import { correctCheckIn } from "./latefix.ts";
 import {
