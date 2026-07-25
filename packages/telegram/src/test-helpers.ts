@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { migrate, openStore, type Store } from "@sobri/core";
 import type { OutboundSender } from "./outbound.ts";
+import type { KeyboardSender } from "./askwithoptions.ts";
 
 /** Temp-SQLite-per-test harness, auto-cleaned in `afterEach`. `prefix` just makes the tmp dir name traceable to its suite. */
 export function useMigratedStore(prefix: string) {
@@ -39,14 +40,15 @@ export function useMigratedStore(prefix: string) {
 }
 
 /**
- * Minimal `OutboundSender` fake that just records `sendMessage` calls
- * and always succeeds. For tests exercising the fallback/retry path
- * itself (see `outbound.test.ts`), build a bespoke fake instead — this
- * one always succeeds on purpose and isn't meant to simulate failure.
+ * Minimal `OutboundSender & KeyboardSender` fake that just records
+ * `sendMessage` calls and always succeeds. For tests exercising the
+ * fallback/retry path itself (see `outbound.test.ts`/
+ * `reminderchrome.test.ts`), build a bespoke fake instead — this one
+ * always succeeds on purpose and isn't meant to simulate failure.
  */
 export function fakeSender(
   messageId = 1,
-): OutboundSender & { sent: unknown[][] } {
+): OutboundSender & KeyboardSender & { sent: unknown[][] } {
   const sent: unknown[][] = [];
   return {
     sent,
@@ -55,6 +57,9 @@ export function fakeSender(
       return { message_id: messageId };
     },
     async editMessageText() {
+      return true;
+    },
+    async editMessageReplyMarkup() {
       return true;
     },
   };

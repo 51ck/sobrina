@@ -38,6 +38,12 @@ export function optionIdToCheckInIntent(
   return undefined;
 }
 
+export type ButtonCheckInResult = {
+  readonly reply: string | null;
+  /** T42.1 — true for a recorded Check-in (open-Day or late-fixed); false only on core rejection. */
+  readonly ok: boolean;
+};
+
 /**
  * T36.2/T36.3 — record via bridged ids + the chat's current Day key.
  * Returns `null` reply on the normal (open-Day) path — no chat
@@ -51,7 +57,7 @@ export function handleButtonCheckIn(
     readonly intent: CheckInIntent;
     readonly now?: Date;
   },
-): { readonly reply: string | null } {
+): ButtonCheckInResult {
   const chatId = toChatId(params.telegramChatId);
   const memberId = toMemberId(params.telegramUserId);
   const settings = ensureChat(store, params.telegramChatId);
@@ -59,19 +65,19 @@ export function handleButtonCheckIn(
 
   try {
     joinAndRecordCheckIn(store, chatId, memberId, dayKey, params.intent);
-    return { reply: null };
+    return { reply: null, ok: true };
   } catch (err) {
     if (!(err instanceof DayClosedError)) throw err;
     try {
       correctCheckIn(store, chatId, memberId, dayKey, params.intent, params.now);
-      return { reply: LATE_FIX_OK_REPLY };
+      return { reply: LATE_FIX_OK_REPLY, ok: true };
     } catch (fixErr) {
       if (
         fixErr instanceof LateFixNotAllowedError ||
         fixErr instanceof CheckInNotFoundError ||
         fixErr instanceof LateFixFenceUnknownError
       ) {
-        return { reply: LATE_FIX_REJECTED_REPLY };
+        return { reply: LATE_FIX_REJECTED_REPLY, ok: false };
       }
       throw fixErr;
     }
