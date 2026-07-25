@@ -25,6 +25,7 @@ import type { Store } from "./store.ts";
 import { createSobriAgent } from "./agent.ts";
 import { createSobriTools } from "./tools.ts";
 import { buildInstructionsForChat } from "./characterprompt.ts";
+import type { AskWithOptionsResult } from "./askwithoptions.ts";
 import type { MastraModelConfig } from "@mastra/core/llm";
 
 export type SessionTurnKind = "message" | "callback" | "scheduler";
@@ -32,25 +33,32 @@ export type SessionTurnKind = "message" | "callback" | "scheduler";
 export type SessionTurnEvent = {
   readonly kind: SessionTurnKind;
   readonly chatId: string;
+  /**
+   * Captured here for a later ticket (T54 Day resolution / T55
+   * conversational Check-in) to thread through to tool calls that need
+   * to know who's speaking — not consumed by `runTurn` itself yet.
+   */
   readonly memberId?: string;
   readonly text: string;
 };
 
 /**
- * T52.4 — adapter-facing turn result shape. `askWithOptions` extraction
- * from a real `generate()` tool-call result isn't wired in
- * {@link createProductionAgentFactory} yet — no live model was
- * available this session to verify Mastra's actual tool-result shape
- * against; the *contract* is ready (this type), the production
- * extraction is a documented follow-up.
+ * T52.4 — adapter-facing turn result shape. The `askWithOptions` field
+ * exists in the contract (populated when an agent supplies one) but
+ * {@link createProductionAgentFactory}'s real wiring never sets it yet
+ * — extracting one from a real `generate()` tool-call result needs a
+ * live model to verify Mastra's actual tool-result shape against,
+ * which wasn't available this session. Documented follow-up, not
+ * guessed-at plumbing.
  */
 export type TurnResult = {
   readonly text: string;
+  readonly askWithOptions?: AskWithOptionsResult;
 };
 
 /** Minimal shape `runTurn` needs from an agent — a real Mastra `Agent.generate()` satisfies this structurally. */
 export type SessionTurnAgent = {
-  generate(text: string): Promise<{ text: string }>;
+  generate(text: string): Promise<TurnResult>;
 };
 
 export type RunTurnDeps = {
@@ -63,16 +71,15 @@ export type RunTurnDeps = {
  * (`hub.runTurn`); overlapping turns for the same chat serialize,
  * different chats run independently. No status is invented here —
  * whatever the agent's tool calls produced (or didn't) is exactly
- * what's in `result.text`.
+ * what's in the returned {@link TurnResult}.
  */
 export async function runTurn(
   deps: RunTurnDeps,
   event: SessionTurnEvent,
 ): Promise<TurnResult> {
-  return deps.hub.runTurn(event.chatId, async () => {
+  return deps.hub.runTurn(event.chatId, () => {
     const agent = deps.createAgent(event);
-    const result = await agent.generate(event.text);
-    return { text: result.text };
+    return agent.generate(event.text);
   });
 }
 

@@ -93,6 +93,24 @@ describe("T52.2/T52.3 — runTurn mutex", () => {
     expect(a.text).toBe("hi");
     expect(b.text).toBe("hi");
   });
+
+  test("T52.4 — askWithOptions on the agent's result round-trips through runTurn", async () => {
+    const hub = new SessionHub();
+    const createAgent = (): SessionTurnAgent => ({
+      async generate(text) {
+        return {
+          text,
+          askWithOptions: { kind: "option", optionId: "sober" },
+        };
+      },
+    });
+
+    const result = await runTurn(
+      { hub, createAgent },
+      { kind: "message", chatId: "chat-1", text: "hi" },
+    );
+    expect(result.askWithOptions).toEqual({ kind: "option", optionId: "sober" });
+  });
 });
 
 describe("T52.1/T52.5 — tool-forced path records a Check-in via core T24 tools", () => {
