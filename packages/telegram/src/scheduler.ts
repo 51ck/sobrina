@@ -18,7 +18,14 @@
  * never cleared — acceptable for a Phase 1 process lifetime, revisit
  * if this becomes a real memory concern at scale.
  */
-import { tick, type SessionHub, type Store, type WakeIntent } from "@sobri/core";
+import {
+  reminderFallbackTurn,
+  tick,
+  type SessionHub,
+  type Store,
+  type TurnResult,
+  type WakeIntent,
+} from "@sobri/core";
 import {
   postReminder,
   type ReminderMessageRegistry,
@@ -35,11 +42,40 @@ export type SchedulerLoopDeps = {
   readonly sender: OutboundSender;
   /** Shared with `turn.ts`'s T42 chrome hygiene — same registry instance both read/write. */
   readonly reminderRegistry: ReminderMessageRegistry;
+  /**
+   * Agent T56 — run the core Reminder Session turn for this wake and hand
+   * back what to post. Absent (no `MODEL_ID` configured) means core's own
+   * fallback Reminder turn is posted; either way the text and buttons come
+   * from core, never from this adapter.
+   */
+  readonly runReminderTurn?: (intent: WakeIntent) => Promise<TurnResult>;
   readonly now?: () => Date;
 };
 
 function intentKey(intent: WakeIntent): string {
   return `${intent.chatId}:${intent.kind}:${intent.dayKey}`;
+}
+
+/**
+ * Agent T56 — run the core Reminder turn, falling back to core's plain
+ * Reminder if it throws (model error, or an over-long custom label
+ * rejected by core T22). The wake is already marked fired by then, so an
+ * unhandled throw here would mean **no** Reminder in that chat for that
+ * Day — worse for the rhythm than a voiceless one. Only the turn is
+ * guarded: a failing `sendMessage` is the outbound path's own problem
+ * (T33) and must still surface.
+ */
+async function reminderTurnOrFallback(
+  deps: SchedulerLoopDeps,
+  intent: WakeIntent,
+): Promise<TurnResult> {
+  if (deps.runReminderTurn === undefined) return reminderFallbackTurn();
+  try {
+    return await deps.runReminderTurn(intent);
+  } catch (err: unknown) {
+    console.error("scheduler loop: Reminder turn failed, posting fallback", err);
+    return reminderFallbackTurn();
+  }
 }
 
 /** T41.1/T41.2/T41.3/T41.4 — one tick: core scans+applies, this posts I/O for intents not already fired. */
@@ -57,7 +93,12 @@ export async function runSchedulerTick(
     fired.add(key);
 
     if (intent.kind === "reminder") {
-      await postReminder(deps.sender, intent, deps.reminderRegistry);
+      await postReminder(
+        deps.sender,
+        intent,
+        deps.reminderRegistry,
+        await reminderTurnOrFallback(deps, intent),
+      );
     } else {
       await postDaySummary(deps.sender, deps.store, intent);
     }

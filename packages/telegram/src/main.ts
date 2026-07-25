@@ -12,12 +12,24 @@
  * that doesn't call `next()`, so a command-specific handler registered
  * after the catch-all would never run.
  *
+ * `MODEL_ID` is required here (core `loadAgentModelId`): since agent T56
+ * the Reminder is a real Session turn in the chat's Character voice, so a
+ * bot booting without a model would post voiceless Reminders — fail fast
+ * instead.
+ *
  * The Reminder message registry (`reminder.ts`, T35.3) is created once
  * here and shared between the scheduler loop (writes it on post) and
  * the turn handler (reads it for T42's chrome tidy) — same instance,
  * so a button tap can find the Reminder the scheduler just posted.
  */
-import { loadFoundationConfig, migrate, openStore, SessionHub } from "@sobri/core";
+import {
+  createReminderTurnRunner,
+  loadAgentModelId,
+  loadFoundationConfig,
+  migrate,
+  openStore,
+  SessionHub,
+} from "@sobri/core";
 import { loadTelegramConfig } from "./config.ts";
 import { createBot } from "./bot.ts";
 import { wireInboundHandlers } from "./inbound.ts";
@@ -63,6 +75,13 @@ export async function main(
     hub: sessionHub,
     sender: bot.api,
     reminderRegistry,
+    // Agent T56 — core runs the Reminder Session turn; this process only
+    // posts what it returns.
+    runReminderTurn: createReminderTurnRunner({
+      store,
+      hub: sessionHub,
+      model: loadAgentModelId(env),
+    }),
   });
 
   await bot.start({

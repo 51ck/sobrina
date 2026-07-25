@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { getOrCreateChat, SessionHub, updateSettings } from "@sobri/core";
+import {
+  getOrCreateChat,
+  REMINDER_FALLBACK_TEXT,
+  SessionHub,
+  updateSettings,
+} from "@sobri/core";
 import { runSchedulerTick } from "./scheduler.ts";
 import { createReminderMessageRegistry } from "./reminder.ts";
 import { toChatId } from "./identity.ts";
@@ -37,6 +42,68 @@ describe("T41.1/T41.2 — runSchedulerTick, Reminder", () => {
     expect(processed[0]?.kind).toBe("reminder");
     expect(sender.sent).toHaveLength(1);
     expect(sender.sent[0]?.[0]).toBe(-100);
+  });
+});
+
+describe("T56.1 — runSchedulerTick posts the injected Reminder turn", () => {
+  test("the agent turn's text reaches the chat, and the wake it ran for is the due one", async () => {
+    const store = await freshStore();
+    const coreChatId = toChatId(-150);
+    getOrCreateChat(store, coreChatId);
+    updateSettings(store, coreChatId, {
+      reminderTime: "21:00",
+      deadlineTime: "09:00",
+      timezone: "UTC",
+    });
+
+    const sender = fakeSender();
+    const seen: string[] = [];
+    await runSchedulerTick(
+      {
+        store,
+        hub: new SessionHub(),
+        sender,
+        reminderRegistry: createReminderMessageRegistry(),
+        now: () => new Date("2024-01-01T21:00:00.000Z"),
+        runReminderTurn: async (intent) => {
+          seen.push(intent.dayKey);
+          return { text: "Голос Собри.", askWithOptions: undefined };
+        },
+      },
+      new Set(),
+    );
+
+    expect(seen).toEqual(["2024-01-01"]);
+    expect(sender.sent[0]?.[1]).toBe("Голос Собри.");
+  });
+});
+
+describe("T56.1 — a failed Reminder turn still posts a Reminder", () => {
+  test("turn throws -> core's fallback text is posted, not nothing", async () => {
+    const store = await freshStore();
+    const coreChatId = toChatId(-160);
+    getOrCreateChat(store, coreChatId);
+    updateSettings(store, coreChatId, {
+      reminderTime: "21:00",
+      deadlineTime: "09:00",
+      timezone: "UTC",
+    });
+
+    const sender = fakeSender();
+    const processed = await runSchedulerTick(
+      {
+        store,
+        hub: new SessionHub(),
+        sender,
+        reminderRegistry: createReminderMessageRegistry(),
+        now: () => new Date("2024-01-01T21:00:00.000Z"),
+        runReminderTurn: () => Promise.reject(new Error("model exploded")),
+      },
+      new Set(),
+    );
+
+    expect(processed).toHaveLength(1);
+    expect(sender.sent[0]?.[1]).toBe(REMINDER_FALLBACK_TEXT);
   });
 });
 

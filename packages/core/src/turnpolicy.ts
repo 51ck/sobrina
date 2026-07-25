@@ -13,6 +13,9 @@
  * language is Russian, and mixing an English rulebook into a Russian
  * persona prompt only invites English answers.
  */
+// Type-only import: erased at build time, so the turn loop importing this
+// module back does not create a runtime cycle.
+import type { SessionTurnKind } from "./sessionturn.ts";
 
 /**
  * T53.1/T53.2/T53.3 — the conflict rule as prompt text: tool results
@@ -88,6 +91,49 @@ export const CHECK_IN_POLICY = `
 - Срыв — без приговора и без драмы на три абзаца: ровно, по-человечески, максимум одна фраза поддержки. Никаких «ты обещал», никаких моралей и разборов причин, если не спросили.
 - Авто-срыв на Дедлайне — честный учёт, а не оценка человека; так и объясняй, если спросят.
 `.trim();
+
+/**
+ * T56.3/T56.4 — Reminder voice. See
+ * .scratch/agent/issues/07-reminder-voice-askwithoptions-defaults.md,
+ * spec/daily-rhythm.md (Reminder), CONTEXT.md (askWithOptions),
+ * spec/character.md.
+ *
+ * Only added to a `reminder` turn (see {@link buildTurnPolicy}). The
+ * default labels themselves are core constants, not prompt text — the
+ * turn attaches them whether or not the model cooperates (T56.2) — so
+ * this block is about *voice* plus when varying the chrome is allowed at
+ * all.
+ */
+export const REMINDER_VOICE_POLICY = `
+Напоминание:
+- Одна-две коротких живых фразы, как человек в чате. Не «уведомление», не «система напоминает», не мотивационный плакат.
+- К Напоминанию уже прикреплены кнопки по умолчанию — Красавчик / Оступился. Не пересказывай их в тексте и не проси «нажмите кнопку ниже».
+- Свои варианты кнопок — редкое исключение, и только когда без них правда не обойтись (например, в чате был особый повод). Не уверен — оставляй кнопки по умолчанию. Придумывать новые подписи «для разнообразия» не нужно.
+- Никогда не начинай с Антистрика и не перечисляй, кто сколько раз оступился: в Напоминании этого нет вообще.
+- Кто молчал вчера — не упрекаешь и не подсвечиваешь. Напоминание обращено ко всем сразу.
+- Не выдумывай, кто отметился, а кто нет: в Напоминании ты ещё ничего не знаешь про сегодняшний день.
+- В этом ходе ничего не записываешь и не исправляешь: Чек-ины появятся из ответов участников, отдельными ходами.
+`.trim();
+
+/**
+ * T56.3 — the policy blocks for one turn kind. A scheduler wake swaps the
+ * Check-in dialogue rules out: nobody has spoken yet, so intent mapping
+ * and Day resolution have nothing to act on — and a conversational turn
+ * must never be told to write Reminder copy.
+ */
+export function buildTurnPolicy(kind: SessionTurnKind): readonly string[] {
+  switch (kind) {
+    case "reminder":
+      return [TOOL_AUTHORITY_POLICY, REMINDER_VOICE_POLICY];
+    case "deadline":
+      // T57 adds the Day Summary block here. Until then a Deadline turn
+      // gets the conflict rule only — never the Check-in dialogue rules,
+      // which would invite it to record on a Day that just closed.
+      return [TOOL_AUTHORITY_POLICY];
+    default:
+      return [TOOL_AUTHORITY_POLICY, DAY_RESOLUTION_POLICY, CHECK_IN_POLICY];
+  }
+}
 
 /**
  * The ids this turn's tool calls need. Bundled because they always

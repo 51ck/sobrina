@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { CaptionTooLongError } from "./askwithoptions.ts";
 import { getCheckIn } from "./checkin.ts";
 import { createSobriTools } from "./tools.ts";
 import { SessionHub } from "./session.ts";
@@ -65,13 +66,19 @@ describe("T52.2/T52.3 — runTurn mutex", () => {
     expect(b.text).toBe("hi");
   });
 
-  test("T52.4 — askWithOptions on the agent's result round-trips through runTurn", async () => {
+  test("T52.4/T56 — askWithOptions on the agent's result round-trips through runTurn", async () => {
     const hub = new SessionHub();
     const createAgent = (): SessionTurnAgent => ({
       async generate(text) {
         return {
           text,
-          askWithOptions: { kind: "option", optionId: "sober" },
+          // Outbound question (T56 corrected this field's type from the
+          // inbound answer shape T52 first used).
+          askWithOptions: {
+            options: [{ id: "sober", label: "Красавчик" }],
+            allowSkip: false,
+            allowReject: false,
+          },
         };
       },
     });
@@ -80,7 +87,34 @@ describe("T52.2/T52.3 — runTurn mutex", () => {
       { hub, createAgent },
       { kind: "message", chatId: "chat-1", text: "hi" },
     );
-    expect(result.askWithOptions).toEqual({ kind: "option", optionId: "sober" });
+    expect(result.askWithOptions).toEqual({
+      options: [{ id: "sober", label: "Красавчик" }],
+      allowSkip: false,
+      allowReject: false,
+    });
+  });
+
+  test("T56 — an over-long custom label is rejected by core T22, not posted", async () => {
+    const hub = new SessionHub();
+    const createAgent = (): SessionTurnAgent => ({
+      async generate(text) {
+        return {
+          text,
+          askWithOptions: {
+            options: [{ id: "sober", label: "х".repeat(65) }],
+            allowSkip: false,
+            allowReject: false,
+          },
+        };
+      },
+    });
+
+    await expect(
+      runTurn(
+        { hub, createAgent },
+        { kind: "reminder", chatId: "chat-1", text: "напоминание" },
+      ),
+    ).rejects.toThrow(CaptionTooLongError);
   });
 });
 

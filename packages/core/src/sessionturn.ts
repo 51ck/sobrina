@@ -27,16 +27,21 @@ import { getOrCreateChat } from "./settings.ts";
 import { createSobriAgent } from "./agent.ts";
 import { createSobriTools } from "./tools.ts";
 import { buildInstructionsForChat } from "./characterprompt.ts";
+import { buildTurnContext, buildTurnPolicy } from "./turnpolicy.ts";
 import {
-  buildTurnContext,
-  CHECK_IN_POLICY,
-  DAY_RESOLUTION_POLICY,
-  TOOL_AUTHORITY_POLICY,
-} from "./turnpolicy.ts";
-import type { AskWithOptionsResult } from "./askwithoptions.ts";
+  createAskWithOptions,
+  REMINDER_DEFAULT_OPTIONS,
+  type AskWithOptionsRequest,
+} from "./askwithoptions.ts";
 import type { MastraModelConfig } from "@mastra/core/llm";
 
-export type SessionTurnKind = "message" | "callback" | "scheduler";
+/**
+ * What woke this turn. The two scheduler wakes are named separately
+ * (T56/T57) rather than sharing one `"scheduler"` kind: a Reminder turn
+ * and a Day Summary turn get different policy blocks, and a Reminder turn
+ * additionally carries a closed choice out (see {@link runTurn}).
+ */
+export type SessionTurnKind = "message" | "callback" | "reminder" | "deadline";
 
 export type SessionTurnEvent = {
   readonly kind: SessionTurnKind;
@@ -51,17 +56,23 @@ export type SessionTurnEvent = {
 };
 
 /**
- * T52.4 — adapter-facing turn result shape. The `askWithOptions` field
- * exists in the contract (populated when an agent supplies one) but
- * {@link createProductionAgentFactory}'s real wiring never sets it yet
- * — extracting one from a real `generate()` tool-call result needs a
- * live model to verify Mastra's actual tool-result shape against,
- * which wasn't available this session. Documented follow-up, not
- * guessed-at plumbing.
+ * T52.4 — adapter-facing turn result shape: what to post, plus the closed
+ * choice to render with it (Telegram turns it into an inline keyboard).
+ *
+ * `askWithOptions` is an {@link AskWithOptionsRequest} — the **outbound**
+ * question. T52 typed it as `AskWithOptionsResult` (the inbound answer to
+ * a tap), which no adapter could have rendered; corrected in T56, where a
+ * Reminder turn has to carry real options out.
+ *
+ * Still open from T52.4: {@link createProductionAgentFactory}'s wiring
+ * doesn't yet extract an `askWithOptions` a live model built via the
+ * `askWithOptions` tool — that needs a real model to verify Mastra's
+ * tool-result shape against. {@link runTurn} guarantees the Reminder
+ * default regardless (T56.2), so the Reminder path does not depend on it.
  */
 export type TurnResult = {
   readonly text: string;
-  readonly askWithOptions?: AskWithOptionsResult;
+  readonly askWithOptions?: AskWithOptionsRequest;
 };
 
 /** Minimal shape `runTurn` needs from an agent — a real Mastra `Agent.generate()` satisfies this structurally. */
@@ -80,15 +91,102 @@ export type RunTurnDeps = {
  * different chats run independently. No status is invented here —
  * whatever the agent's tool calls produced (or didn't) is exactly
  * what's in the returned {@link TurnResult}.
+ *
+ * T56.1/T56.2 — one exception, and it is chrome rather than ledger fact:
+ * a `reminder` turn always comes back with a closed choice. If the agent
+ * supplied none, the core default labels are attached, so a Reminder can
+ * never reach the chat as a question with no way to answer it.
  */
 export async function runTurn(
   deps: RunTurnDeps,
   event: SessionTurnEvent,
 ): Promise<TurnResult> {
-  return deps.hub.runTurn(event.chatId, () => {
+  const result = await deps.hub.runTurn(event.chatId, () => {
     const agent = deps.createAgent(event);
     return agent.generate(event.text);
   });
+
+  if (result.askWithOptions !== undefined) {
+    // Re-validate through core T22 rather than trusting the shape: an
+    // agent-built request is an object literal as far as TypeScript is
+    // concerned, so the caption max is only actually enforced here
+    // (`askwithoptions.ts` says as much). Throws CaptionTooLongError,
+    // which a caller handles the same way as any other failed turn.
+    return {
+      ...result,
+      askWithOptions: createAskWithOptions(result.askWithOptions.options, {
+        allowSkip: result.askWithOptions.allowSkip,
+        allowReject: result.askWithOptions.allowReject,
+      }),
+    };
+  }
+  if (event.kind !== "reminder") {
+    return result;
+  }
+  return { ...result, askWithOptions: reminderDefaultOptions() };
+}
+
+/** T56.2 — the Reminder's default closed choice: Красавчик / Оступился, validated through core T22. */
+export function reminderDefaultOptions(): AskWithOptionsRequest {
+  return createAskWithOptions(REMINDER_DEFAULT_OPTIONS);
+}
+
+/**
+ * T56.1 — voiceless Reminder text, for the one case a channel has nothing
+ * else to post: the agent turn itself failed (model error, or an
+ * over-long custom label rejected by core T22). Missing a Reminder
+ * entirely is worse for the rhythm than a plain one. Not a normal path —
+ * `MODEL_ID` is required to boot the bot — and deliberately in core, since
+ * after T56 the adapter owns no Reminder copy at all, fallback included.
+ */
+export const REMINDER_FALLBACK_TEXT = "Как прошёл день? Отметимся.";
+
+export function reminderFallbackTurn(): TurnResult {
+  return {
+    text: REMINDER_FALLBACK_TEXT,
+    askWithOptions: reminderDefaultOptions(),
+  };
+}
+
+/**
+ * T56.1 — the turn input for a Reminder wake. A scheduler wake has no
+ * member speech to pass in, so the "user turn" is this instruction; it
+ * lives in core because the adapter owns no Reminder wording at all.
+ */
+export function buildReminderTurnInput(dayKey: string): string {
+  return `Сработало Напоминание за День ${dayKey}. Напиши короткое Напоминание в чат своим голосом.`;
+}
+
+/** The scheduler wake fields a Reminder turn needs — `WakeIntent` (core T21) satisfies it structurally. */
+export type ReminderWake = {
+  readonly chatId: string;
+  readonly dayKey: string;
+};
+
+export type ReminderTurnRunnerDeps = ProductionAgentFactoryDeps & {
+  readonly hub: SessionHub;
+};
+
+/**
+ * T56.1 — the Reminder Session turn, ready for a scheduler loop to call.
+ * Core owns the whole turn (which agent, which policy, what the wake's
+ * input says, which options come back); the channel adapter is left with
+ * "post this", which is the only part that is I/O — architecture.md's
+ * "adapters own I/O only".
+ */
+export function createReminderTurnRunner(
+  deps: ReminderTurnRunnerDeps,
+): (wake: ReminderWake) => Promise<TurnResult> {
+  const createAgent = createProductionAgentFactory(deps);
+  return (wake) =>
+    runTurn(
+      { hub: deps.hub, createAgent },
+      {
+        kind: "reminder",
+        chatId: wake.chatId,
+        text: buildReminderTurnInput(wake.dayKey),
+      },
+    );
 }
 
 export type ProductionAgentFactoryDeps = {
@@ -114,8 +212,9 @@ export function createProductionAgentFactory(
 }
 
 /**
- * T53.1 — Character block + turn policy + turn context, in that order.
- * `now` is injectable so a test can pin the Day key the context states.
+ * T53.1/T56.3 — Character block + this kind's turn policy + turn context,
+ * in that order. `now` is injectable so a test can pin the Day key the
+ * context states.
  */
 export function buildTurnInstructions(
   store: Store,
@@ -125,9 +224,7 @@ export function buildTurnInstructions(
   const settings = getOrCreateChat(store, event.chatId);
   return [
     buildInstructionsForChat(store, event.chatId),
-    TOOL_AUTHORITY_POLICY,
-    DAY_RESOLUTION_POLICY,
-    CHECK_IN_POLICY,
+    ...buildTurnPolicy(event.kind),
     buildTurnContext({
       chatId: event.chatId,
       memberId: event.memberId,
