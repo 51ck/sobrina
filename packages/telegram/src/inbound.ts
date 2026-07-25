@@ -27,8 +27,11 @@ import { SessionHub, type Store, type AskWithOptionsResult } from "@sobri/core";
 import { ensureChat, toChatId } from "./identity.ts";
 import { decodeAskWithOptionsCallback } from "./askwithoptions.ts";
 
-/** Shared with settings.ts (T38) / checklist.ts (T39) — Phase 1 is group-only everywhere. */
+/** Shared with settings.ts (T38) / checklist.ts (T39) / help.ts (T43) — Phase 1 is group-only everywhere. */
 export const GROUP_CHAT_TYPES = new Set(["group", "supergroup"]);
+
+/** Shared generic reject text for the non-`/settings` group-only gates (checklist.ts, help.ts) — settings.ts keeps its own, more specific wording. */
+export const GROUP_ONLY_REPLY = "Это работает только в группах.";
 
 /** Shared guard predicate — settings.ts/checklist.ts reply on `false`, this module drops silently (T32.3). */
 export function isGroupChat<T extends { readonly type: string }>(

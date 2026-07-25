@@ -1,6 +1,6 @@
 # T42 — Reminder chrome hygiene
 
-Status: ready-for-agent
+Status: resolved
 
 **Problem:** Prefer edit-in-place for Reminder updates; never proactively delete user messages.
 
@@ -14,6 +14,8 @@ Status: ready-for-agent
 
 **Tasks:**
 
-- [ ] **T42.1** On successful button Check-in: edit Reminder reply markup or caption chrome when message id stored
-- [ ] **T42.2** Audit: no `deleteMessage` on user messages in adapter paths
-- [ ] **T42.3** Fallback if edit fails: send short ack instead of deleting anything
+- [x] **T42.1** On successful button Check-in: edit Reminder reply markup or caption chrome when message id stored
+- [x] **T42.2** Audit: no `deleteMessage` on user messages in adapter paths
+- [x] **T42.3** Fallback if edit fails: send short ack instead of deleting anything
+
+**Implementation note:** `packages/telegram/src/reminderchrome.ts` (`tidyReminderChrome`), wired into `turn.ts`'s button Check-in branch — runs whenever `handleButtonCheckIn` reports `ok: true` (open-Day or late-fixed, not a rejection), looking up the chat's stored Reminder messageId in the shared registry and calling T34.4's `clearInlineKeyboard`. No messageId on record → no-op (nothing to tidy). Edit failure → one short "Отмечено." ack, never a delete or retry. **T42.2 audit**: `grep -rn "deleteMessage" packages/telegram/src/*.ts` (excluding tests) returns zero matches — confirmed clean.

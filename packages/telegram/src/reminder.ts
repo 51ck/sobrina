@@ -33,12 +33,23 @@ export type ReminderPostResult = {
   readonly messageId: number;
 };
 
-/** T35.2/T35.3 — post the Reminder message + default buttons, remember the messageId. */
+/**
+ * T35.2/T35.3 — post the Reminder message + default buttons, remember
+ * the messageId. `intent.kind` must be `"reminder"` — checked at
+ * runtime (not narrowed in the type) since real callers (T41's
+ * scheduler loop) get a plain `WakeIntent` out of a `for...of` over
+ * `tick`'s mixed-kind result and branch on `kind` themselves.
+ */
 export async function postReminder(
   sender: OutboundSender,
-  intent: WakeIntent & { readonly kind: "reminder" },
+  intent: WakeIntent,
   registry: ReminderMessageRegistry,
 ): Promise<ReminderPostResult> {
+  if (intent.kind !== "reminder") {
+    throw new Error(
+      `postReminder requires a "reminder" WakeIntent, got "${intent.kind}"`,
+    );
+  }
   const telegramChatId = fromChatId(intent.chatId);
   const request = createAskWithOptions(REMINDER_DEFAULT_OPTIONS);
   const keyboard = toInlineKeyboard(request);

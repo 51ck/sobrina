@@ -7,6 +7,7 @@ import {
 import { createTurnHandler } from "./turn.ts";
 import type { NormalizedInboundEvent } from "./inbound.ts";
 import { toChatId, toMemberId } from "./identity.ts";
+import { createReminderMessageRegistry } from "./reminder.ts";
 import { fakeSender, useMigratedStore } from "./test-helpers.ts";
 
 describe("T36 — createTurnHandler, button Check-in branch", () => {
@@ -15,7 +16,11 @@ describe("T36 — createTurnHandler, button Check-in branch", () => {
   test("mapped option calls core verbs, no reply sent when nothing to say", async () => {
     const store = await freshStore();
     const sender = fakeSender();
-    const handler = createTurnHandler({ store, sender });
+    const handler = createTurnHandler({
+      store,
+      sender,
+      reminderRegistry: createReminderMessageRegistry(),
+    });
 
     const event: NormalizedInboundEvent = {
       kind: "callback_query",
@@ -33,7 +38,11 @@ describe("T36 — createTurnHandler, button Check-in branch", () => {
   test("unmapped option id falls through to log stub, no core call", async () => {
     const store = await freshStore();
     const sender = fakeSender();
-    const handler = createTurnHandler({ store, sender });
+    const handler = createTurnHandler({
+      store,
+      sender,
+      reminderRegistry: createReminderMessageRegistry(),
+    });
 
     const event: NormalizedInboundEvent = {
       kind: "callback_query",
@@ -53,7 +62,11 @@ describe("T36 — createTurnHandler, button Check-in branch", () => {
   test("skip/reject askWithOptions results fall through, no core call", async () => {
     const store = await freshStore();
     const sender = fakeSender();
-    const handler = createTurnHandler({ store, sender });
+    const handler = createTurnHandler({
+      store,
+      sender,
+      reminderRegistry: createReminderMessageRegistry(),
+    });
 
     const event: NormalizedInboundEvent = {
       kind: "callback_query",
@@ -77,7 +90,11 @@ describe("T37 — createTurnHandler, free text never invents a Check-in", () => 
   test("plain message text does not call any core Check-in verb", async () => {
     const store = await freshStore();
     const sender = fakeSender();
-    const handler = createTurnHandler({ store, sender });
+    const handler = createTurnHandler({
+      store,
+      sender,
+      reminderRegistry: createReminderMessageRegistry(),
+    });
     getOrCreateChat(store, toChatId(-4));
 
     const event: NormalizedInboundEvent = {
@@ -90,5 +107,85 @@ describe("T37 — createTurnHandler, free text never invents a Check-in", () => 
 
     expect(isOnChecklist(store, toChatId(-4), toMemberId(100))).toBe(false);
     expect(sender.sent).toHaveLength(0);
+  });
+});
+
+describe("T42 — createTurnHandler tidies Reminder chrome on a successful Check-in", () => {
+  const { freshStore } = useMigratedStore("turn");
+
+  test("stored Reminder messageId -> keyboard cleared after the tap", async () => {
+    const store = await freshStore();
+    const editCalls: unknown[][] = [];
+    const sender = {
+      sent: [] as unknown[][],
+      async sendMessage(chatId: number | string, text: string, other?: unknown) {
+        this.sent.push([chatId, text, other]);
+        return { message_id: 1 };
+      },
+      async editMessageText() {
+        return true;
+      },
+      async editMessageReplyMarkup(
+        chatId: number | string,
+        messageId: number,
+        other?: unknown,
+      ) {
+        editCalls.push([chatId, messageId, other]);
+        return true;
+      },
+    };
+    const reminderRegistry = createReminderMessageRegistry();
+    reminderRegistry.set(toChatId(-5), 999);
+    const handler = createTurnHandler({ store, sender, reminderRegistry });
+
+    await handler({
+      kind: "callback_query",
+      chat: { id: -5, type: "supergroup" },
+      userId: 100,
+      text: "askopt:sober",
+      askWithOptions: { kind: "option", optionId: REMINDER_SOBER_OPTION_ID },
+    });
+
+    expect(editCalls).toHaveLength(1);
+    expect(editCalls[0]?.[0]).toBe(-5);
+    expect(editCalls[0]?.[1]).toBe(999);
+  });
+
+  test("no stored messageId -> no edit attempted", async () => {
+    const store = await freshStore();
+    const editCalls: unknown[][] = [];
+    const sender = {
+      sent: [] as unknown[][],
+      async sendMessage(chatId: number | string, text: string, other?: unknown) {
+        this.sent.push([chatId, text, other]);
+        return { message_id: 1 };
+      },
+      async editMessageText() {
+        return true;
+      },
+      async editMessageReplyMarkup(
+        chatId: number | string,
+        messageId: number,
+        other?: unknown,
+      ) {
+        editCalls.push([chatId, messageId, other]);
+        return true;
+      },
+    };
+    const handler = createTurnHandler({
+      store,
+      sender,
+      reminderRegistry: createReminderMessageRegistry(),
+    });
+
+    await handler({
+      kind: "callback_query",
+      chat: { id: -6, type: "supergroup" },
+      userId: 100,
+      text: "askopt:sober",
+      askWithOptions: { kind: "option", optionId: REMINDER_SOBER_OPTION_ID },
+    });
+
+    expect(editCalls).toHaveLength(0);
   });
 });
