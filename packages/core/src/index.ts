@@ -160,4 +160,8 @@ export {
 export {
   SOBRI_PEER_FOUNDATION,
   buildBaseInstructions,
+  buildInstructions,
+  buildInstructionsForChat,
+  FACE_CARDS,
+  type FaceCard,
 } from "./characterprompt.ts";
