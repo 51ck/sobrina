@@ -19,6 +19,7 @@ import {
   CHECK_IN_POLICY,
   DAY_RESOLUTION_POLICY,
   DAY_SUMMARY_POLICY,
+  PROGRESS_POLICY,
   REMINDER_VOICE_POLICY,
   TOOL_AUTHORITY_POLICY,
   buildTurnPolicy,
@@ -144,11 +145,12 @@ describe("T56.3 — policy set per turn kind", () => {
     ]);
   });
 
-  test("a conversational turn keeps Day resolution + Check-in, without Reminder voice", () => {
+  test("a conversational turn keeps Day resolution + Check-in + Progress, without Reminder voice", () => {
     expect(buildTurnPolicy("message")).toEqual([
       TOOL_AUTHORITY_POLICY,
       DAY_RESOLUTION_POLICY,
       CHECK_IN_POLICY,
+      PROGRESS_POLICY,
     ]);
   });
 

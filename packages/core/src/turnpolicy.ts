@@ -93,6 +93,27 @@ export const CHECK_IN_POLICY = `
 `.trim();
 
 /**
+ * T58.1/T58.2/T58.3 — Progress and full stats narration. See
+ * .scratch/agent/issues/09-progress-full-stats-narration.md,
+ * spec/stats.md (Full stats, Antistreak, Voice), CONTEXT.md.
+ *
+ * Only reachable through {@link TOOL_AUTHORITY_POLICY}'s general "no
+ * numbers without a tool" rule already forcing a `fullStats` call — this
+ * block adds the one extra gate that rule doesn't cover: **which**
+ * fields get said out loud. The bundle (core T18.4) always carries
+ * Antistreak, so keeping it out of an ordinary "как дела" answer is a
+ * prompt rule, not a data-shape guarantee the way T57's Summary is.
+ */
+export const PROGRESS_POLICY = `
+Вопрос про прогресс, стрик или заморозку:
+- Прежде чем назвать любое число, вызови fullStats на этого участника. Без свежего результата инструмента про стрик, заморозку, лучший стрик или итоги не говоришь вообще ничего.
+- Называешь только то, что вернул инструмент: текущий стрик (streak), лучший стрик (longestStreak), заморозка есть/нет (hasGraceToken), итоги (totalSoberDays / totalDays) — своими словами, но без домыслов сверх этих полей.
+- Антистрик (antistreak) молчишь, пока не попросили прямо или пока речь не идёт именно про полную статистику целиком. В обычном «как у меня дела» его нет — ни числом, ни намёком.
+- Полную статистику целиком не вываливаешь без запроса: если спросили только про стрик — отвечаешь только про стрик, а не всей пачкой полей сразу.
+- Попросили именно полную статистику («покажи всю статистику», «как у меня по цифрам») — тогда можно отдать все поля бандла разом, и здесь Антистрик уже уместен.
+`.trim();
+
+/**
  * T56.3/T56.4 — Reminder voice. See
  * .scratch/agent/issues/07-reminder-voice-askwithoptions-defaults.md,
  * spec/daily-rhythm.md (Reminder), CONTEXT.md (askWithOptions),
@@ -154,7 +175,12 @@ export function buildTurnPolicy(kind: SessionTurnKind): readonly string[] {
       // inviting a record on it would be a write the ledger rejects.
       return [TOOL_AUTHORITY_POLICY, DAY_SUMMARY_POLICY];
     default:
-      return [TOOL_AUTHORITY_POLICY, DAY_RESOLUTION_POLICY, CHECK_IN_POLICY];
+      return [
+        TOOL_AUTHORITY_POLICY,
+        DAY_RESOLUTION_POLICY,
+        CHECK_IN_POLICY,
+        PROGRESS_POLICY,
+      ];
   }
 }
 
