@@ -35,6 +35,31 @@ export const TOOL_AUTHORITY_POLICY = `
 `.trim();
 
 /**
+ * T54.1/T54.2/T54.3 — Day resolution in dialogue. See
+ * .scratch/agent/issues/05-day-resolution-in-dialogue.md,
+ * spec/daily-rhythm.md (Day resolution), CONTEXT.md.
+ *
+ * The `resolveDay` tool (core T19 + T24) owns both the branch order and
+ * the fixability call; this block only tells the agent to ask it, to ask
+ * **one** question when it answers `unclear`, and which verb each
+ * `target` maps to. No fixability rule is restated here — that's T54's
+ * explicit out of scope, and restating it would give the model a second
+ * source of truth to disagree with the ledger from.
+ */
+export const DAY_RESOLUTION_POLICY = `
+Какой День записывать:
+- Прежде чем что-то записывать или исправлять, вызови инструмент resolveDay. Сам день по календарю не выбираешь — даже если «сегодня» кажется очевидным.
+- Явно названный день («за вторник», «за 3 марта») переводишь в ключ формата YYYY-MM-DD, считая от текущего дня чата из контекста хода, и передаёшь его как explicitDay. Никакой другой формат инструмент не поймёт. Если перевести в дату не получается — не угадывай, спроси.
+- Дня в реплике нет — зови resolveDay без explicitDay.
+- Ответ { unclear: true } — задай ровно один короткий уточняющий вопрос про день и на этом ход закончен: ничего не записываешь и ждёшь следующей реплики. Никаких допросов из нескольких вопросов подряд.
+- Ответ { dayKey, accepts } — действуешь по accepts:
+  - accepts "record" — recordCheckIn с этим dayKey.
+  - accepts "correct" — только correctCheckIn с этим dayKey (день уже закрыт, идёт поздний фикс).
+  - accepts "none" — записывать нечего: спокойно скажи, что за этот день уже ничего не поправить, без обещаний «сделаю исключение».
+- Один Чек-ин на один ход: не записывай один и тот же день дважды и не «подстраховывайся» вторым вызовом.
+`.trim();
+
+/**
  * The ids this turn's tool calls need. Bundled because they always
  * travel together, and typed apart from `SessionTurnEvent` so this
  * module has no import back into the turn loop.
@@ -42,6 +67,10 @@ export const TOOL_AUTHORITY_POLICY = `
 export type TurnContextIds = {
   readonly chatId: string;
   readonly memberId?: string;
+  /** Chat's current Day key (T13 `computeDayKey`) — the anchor for turning «вчера» / «за вторник» into an `explicitDay`. */
+  readonly todayKey: string;
+  /** Chat timezone, so "today" is read in the chat's calendar rather than the model's assumption. */
+  readonly timezone: string;
 };
 
 /**
@@ -61,5 +90,6 @@ export function buildTurnContext(ids: TurnContextIds): string {
     "Контекст этого хода — только для аргументов инструментов, не для пересказа в чате (никаких id в речи):",
     `- chatId: ${ids.chatId}`,
     memberLine,
+    `- Текущий День чата: ${ids.todayKey} (часовой пояс ${ids.timezone}). От него считаешь «вчера», «во вторник» и любые другие названные дни.`,
   ].join("\n");
 }

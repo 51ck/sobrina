@@ -9,7 +9,11 @@ import {
   runTurn,
   type SessionTurnAgent,
 } from "./sessionturn.ts";
-import { buildTurnContext, TOOL_AUTHORITY_POLICY } from "./turnpolicy.ts";
+import {
+  buildTurnContext,
+  DAY_RESOLUTION_POLICY,
+  TOOL_AUTHORITY_POLICY,
+} from "./turnpolicy.ts";
 import {
   claimsLedgerFactWithoutToolResult,
   statesLedgerFact,
@@ -54,16 +58,56 @@ describe("T53.1/T53.2 — tool authority policy text", () => {
   });
 });
 
-describe("T53.1 — turn context block", () => {
+describe("T54.1/T54.2/T54.3 — Day resolution policy text", () => {
+  test("routes every write through the resolveDay tool", () => {
+    expect(DAY_RESOLUTION_POLICY).toContain("вызови инструмент resolveDay");
+    expect(DAY_RESOLUTION_POLICY).toContain("Сам день по календарю не выбираешь");
+  });
+
+  test("T54.1 — states the explicitDay format and its anchor", () => {
+    expect(DAY_RESOLUTION_POLICY).toContain("формата YYYY-MM-DD");
+    expect(DAY_RESOLUTION_POLICY).toContain("текущего дня чата из контекста хода");
+  });
+
+  test("T54.2 — unclear means exactly one question and no write this turn", () => {
+    expect(DAY_RESOLUTION_POLICY).toContain(
+      "ровно один короткий уточняющий вопрос",
+    );
+    expect(DAY_RESOLUTION_POLICY).toContain("ничего не записываешь");
+  });
+
+  test("T54.3 — maps each accepts value to its verb, including 'none'", () => {
+    expect(DAY_RESOLUTION_POLICY).toContain('accepts "record" — recordCheckIn');
+    expect(DAY_RESOLUTION_POLICY).toContain(
+      'accepts "correct" — только correctCheckIn',
+    );
+    expect(DAY_RESOLUTION_POLICY).toContain('accepts "none" — записывать нечего');
+  });
+});
+
+describe("T53.1/T54.1 — turn context block", () => {
+  const ids = {
+    chatId: "chat-1",
+    memberId: "member-1",
+    todayKey: "2026-03-02",
+    timezone: "Asia/Tokyo",
+  };
+
   test("carries the ids tools need, marked as non-speech", () => {
-    const block = buildTurnContext({ chatId: "chat-1", memberId: "member-1" });
+    const block = buildTurnContext(ids);
     expect(block).toContain("chatId: chat-1");
     expect(block).toContain("memberId автора реплики: member-1");
     expect(block).toContain("никаких id в речи");
   });
 
+  test("T54.1 — anchors named days on the chat's own Day key and timezone", () => {
+    const block = buildTurnContext(ids);
+    expect(block).toContain("Текущий День чата: 2026-03-02");
+    expect(block).toContain("Asia/Tokyo");
+  });
+
   test("unknown author asks who is meant instead of inventing a memberId", () => {
-    const block = buildTurnContext({ chatId: "chat-1" });
+    const block = buildTurnContext({ ...ids, memberId: undefined });
     expect(block).toContain("Автор реплики неизвестен");
     expect(block).not.toContain("memberId автора");
   });

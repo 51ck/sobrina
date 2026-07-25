@@ -151,6 +151,12 @@ export {
 export { createSobriTools, type SobriTools } from "./tools.ts";
 
 export {
+  resolveCheckInDay,
+  type ChatDayResolution,
+  type DayWriteAccess,
+} from "./checkinday.ts";
+
+export {
   createSobriAgent,
   loadAgentModelId,
   MissingModelEnvError,
@@ -168,6 +174,7 @@ export {
 
 export {
   TOOL_AUTHORITY_POLICY,
+  DAY_RESOLUTION_POLICY,
   buildTurnContext,
   type TurnContextIds,
 } from "./turnpolicy.ts";

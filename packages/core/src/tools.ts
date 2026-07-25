@@ -16,7 +16,7 @@
  * fire a Deadline would let narrative bypass the ledger's own timing,
  * which is exactly what spec/agent.md's conflict rule rules out.
  */
-import { correctCheckIn, isLateFixAllowed } from "./latefix.ts";
+import { correctCheckIn } from "./latefix.ts";
 import {
   createAskWithOptions,
   type AskOption,
@@ -27,9 +27,8 @@ import {
   leaveChecklist,
   removeFromChecklist,
 } from "./checklist.ts";
-import { computeDayKey, getDay, shiftDayKey, type DayKey } from "./day.ts";
 import { daySummaryFacts } from "./daysummary.ts";
-import { resolveDay, type DayResolutionResult } from "./dayresolution.ts";
+import { resolveCheckInDay } from "./checkinday.ts";
 import {
   getOrCreateChat,
   updateSettings,
@@ -41,55 +40,6 @@ import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
 
 const checkInIntentSchema = z.enum(["sober", "slip"]);
-
-/**
- * Store-backed Day resolution (T24.3): gathers what the pure {@link
- * resolveDay} (T19) needs from the ledger — the currently open Day, the
- * previous Day and its late-fix fixability, and (when supplied) the
- * explicit day's fixability — then applies the four-branch order.
- * "Previous Day" is the calendar day immediately before today's
- * resolved Day key; if it was never opened it is treated as absent
- * rather than fixable.
- */
-function resolveDayForChat(
-  store: Store,
-  chatId: string,
-  explicitDay?: DayKey,
-  now: Date = new Date(),
-): DayResolutionResult {
-  const settings = getOrCreateChat(store, chatId);
-  const todayKey = computeDayKey(settings, now);
-  const todayRow = getDay(store, chatId, todayKey);
-  const openDay = todayRow?.status === "open" ? todayKey : null;
-
-  const previousKey = shiftDayKey(todayKey, -1);
-  const previousRow = getDay(store, chatId, previousKey);
-  const previousDay = previousRow ? previousKey : null;
-  const previousDayFixable = previousRow
-    ? isLateFixAllowed(store, chatId, previousKey, now)
-    : false;
-
-  // An explicit day is fixable if it's still open (an ordinary T14
-  // record, not a late fix) OR it's closed but still within the
-  // late-fix window — isLateFixAllowed alone only covers the second
-  // case (it returns false for an open Day), so checking it alone
-  // would wrongly mark "today" as unfixable.
-  const explicitDayFixable =
-    explicitDay !== undefined
-      ? getDay(store, chatId, explicitDay)?.status === "open" ||
-        isLateFixAllowed(store, chatId, explicitDay, now)
-      : undefined;
-
-  return resolveDay({
-    settings,
-    now,
-    explicitDay,
-    explicitDayFixable,
-    openDay,
-    previousDay,
-    previousDayFixable,
-  });
-}
 
 /** T24.1/T24.2 — Check-in record + correct, Checklist join/leave/remove. */
 function checkInAndChecklistTools(store: Store) {
@@ -199,13 +149,19 @@ function settingsStatsAndDayTools(store: Store) {
     resolveDay: createTool({
       id: "resolve-day",
       description:
-        "Resolve which Day a Check-in targets: explicit fixable day, else the open Day, else the previous Day if still fixable, else the current/upcoming Day. Returns { unclear: true } when the agent must ask a clarifying question instead of guessing.",
+        "Resolve which Day this member's Check-in targets: explicit fixable day, else the open Day, else the previous Day if still fixable, else the current/upcoming Day. Returns { unclear: true } when the agent must ask one clarifying question instead of guessing, else { dayKey, accepts } where accepts says which verb the Day takes for this member: 'record' -> recordCheckIn, 'correct' -> correctCheckIn (late fix), 'none' -> nothing can be written for that Day.",
       inputSchema: z.object({
         chatId: z.string(),
-        explicitDay: z.string().optional(),
+        memberId: z.string(),
+        explicitDay: z
+          .string()
+          .optional()
+          .describe(
+            "The Day the member named in speech, as a YYYY-MM-DD key in the chat's timezone. Omit when the member named no day.",
+          ),
       }),
-      execute: async ({ chatId, explicitDay }) =>
-        resolveDayForChat(store, chatId, explicitDay),
+      execute: async ({ chatId, memberId, explicitDay }) =>
+        resolveCheckInDay(store, chatId, memberId, explicitDay),
     }),
   };
 }

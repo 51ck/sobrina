@@ -22,10 +22,16 @@
  */
 import type { SessionHub } from "./session.ts";
 import type { Store } from "./store.ts";
+import { computeDayKey } from "./day.ts";
+import { getOrCreateChat } from "./settings.ts";
 import { createSobriAgent } from "./agent.ts";
 import { createSobriTools } from "./tools.ts";
 import { buildInstructionsForChat } from "./characterprompt.ts";
-import { buildTurnContext, TOOL_AUTHORITY_POLICY } from "./turnpolicy.ts";
+import {
+  buildTurnContext,
+  DAY_RESOLUTION_POLICY,
+  TOOL_AUTHORITY_POLICY,
+} from "./turnpolicy.ts";
 import type { AskWithOptionsResult } from "./askwithoptions.ts";
 import type { MastraModelConfig } from "@mastra/core/llm";
 
@@ -106,14 +112,25 @@ export function createProductionAgentFactory(
     });
 }
 
-/** T53.1 — Character block + turn policy + turn context, in that order. */
+/**
+ * T53.1 — Character block + turn policy + turn context, in that order.
+ * `now` is injectable so a test can pin the Day key the context states.
+ */
 export function buildTurnInstructions(
   store: Store,
   event: SessionTurnEvent,
+  now: Date = new Date(),
 ): string {
+  const settings = getOrCreateChat(store, event.chatId);
   return [
     buildInstructionsForChat(store, event.chatId),
     TOOL_AUTHORITY_POLICY,
-    buildTurnContext({ chatId: event.chatId, memberId: event.memberId }),
+    DAY_RESOLUTION_POLICY,
+    buildTurnContext({
+      chatId: event.chatId,
+      memberId: event.memberId,
+      todayKey: computeDayKey(settings, now),
+      timezone: settings.timezone,
+    }),
   ].join("\n\n");
 }

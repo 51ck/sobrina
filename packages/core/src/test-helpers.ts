@@ -13,7 +13,13 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { RequestContext } from "@mastra/core/request-context";
+import { computeDayKey, type DayKey } from "./day.ts";
 import { migrate } from "./migrate.ts";
+import {
+  getOrCreateChat,
+  updateSettings,
+  type ChatSettings,
+} from "./settings.ts";
 import { openStore, type Store } from "./store.ts";
 
 /** Temp-SQLite-per-test harness, auto-cleaned in `afterEach`. `prefix` just makes the tmp dir name traceable to its suite. */
@@ -41,6 +47,25 @@ export function useMigratedStore(prefix: string) {
 
 /** Minimal execution context a core T24 tool's `execute` needs. */
 export const toolCtx = { requestContext: new RequestContext() };
+
+/**
+ * A chat on a **same-calendar** rhythm (Reminder 20:00, Deadline 23:00),
+ * plus today's Day key. Same-calendar on purpose: the ADR 0005 late-fix
+ * fence is then tomorrow's Reminder, strictly after `now` whatever the
+ * wall clock reads when the suite runs — an overnight rhythm would make
+ * late-fix fixtures flake by time of day.
+ */
+export function seedSameCalendarChat(
+  store: Store,
+  chatId: string,
+): { readonly settings: ChatSettings; readonly todayKey: DayKey } {
+  getOrCreateChat(store, chatId);
+  const settings = updateSettings(store, chatId, {
+    reminderTime: "20:00",
+    deadlineTime: "23:00",
+  });
+  return { settings, todayKey: computeDayKey(settings, new Date()) };
+}
 
 export type TurnTrace = {
   /** Tool ids that produced a **result** this turn — a throwing tool leaves no entry. */
