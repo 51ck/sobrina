@@ -22,8 +22,11 @@ Core owns the ledger, Session hub, scheduler due-checks, and `askWithOptions` ty
 10. Character pick + admin title — force-choose face; `setChatAdministratorCustomTitle` best-effort (resolved)
 11. Checklist commands — join/leave handoff to core (resolved)
 12. Day Summary delivery — post after Deadline using core facts (+ agent prose when ready) (resolved)
-13. Scheduler loop in process — call core tick → consume intents → Reminder / Summary I/O only
-14. Hygiene — edit-in-place Reminder chrome; no proactive user-message deletes
+13. Scheduler loop in process — call core tick → consume intents → Reminder / Summary I/O only (resolved)
+14. Hygiene — edit-in-place Reminder chrome; no proactive user-message deletes (resolved)
+15. Help + progress command handoff — locked `/help` text; `/progress` → core `fullStats` (resolved)
+
+All 15 telegram themes (T30–T44) are resolved. Next work for the product is the agent board.
 
 ## Suggested build order
 

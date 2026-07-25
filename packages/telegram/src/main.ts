@@ -2,15 +2,20 @@
  * Telegram process entry (T30.2). See .scratch/telegram/issues/01-grammy-group-boot.md.
  *
  * `bun run bot` — loads env, opens the shared core store (identity
- * bridge T31 needs it), starts long polling. Inbound wiring lives in
- * `inbound.ts` (T32); this entry assembles config -> store -> bot ->
- * handlers -> start.
+ * bridge T31 needs it), starts long polling **and** the scheduler loop
+ * (T41). Inbound wiring lives in `inbound.ts` (T32); this entry
+ * assembles config -> store -> bot -> handlers -> scheduler -> start.
  *
- * T38.1/T39.1 — command handlers (`/settings`, `/join`, `/leave`,
- * `/remove`) are wired **before** the generic `message` catch-all:
- * Grammy's Composer stops at the first handler that doesn't call
- * `next()`, so a command-specific handler registered after the
- * catch-all would never run.
+ * T38.1/T39.1/T43.3 — command handlers (`/settings`, `/join`, `/leave`,
+ * `/remove`, `/help`, `/progress`) are wired **before** the generic
+ * `message` catch-all: Grammy's Composer stops at the first handler
+ * that doesn't call `next()`, so a command-specific handler registered
+ * after the catch-all would never run.
+ *
+ * The Reminder message registry (`reminder.ts`, T35.3) is created once
+ * here and shared between the scheduler loop (writes it on post) and
+ * the turn handler (reads it for T42's chrome tidy) — same instance,
+ * so a button tap can find the Reminder the scheduler just posted.
  */
 import { loadFoundationConfig, migrate, openStore, SessionHub } from "@sobri/core";
 import { loadTelegramConfig } from "./config.ts";
@@ -18,7 +23,10 @@ import { createBot } from "./bot.ts";
 import { wireInboundHandlers } from "./inbound.ts";
 import { wireSettingsCommand } from "./settings.ts";
 import { wireChecklistCommands } from "./checklist.ts";
+import { wireHelpCommands } from "./help.ts";
 import { createTurnHandler } from "./turn.ts";
+import { createReminderMessageRegistry } from "./reminder.ts";
+import { startSchedulerLoop } from "./scheduler.ts";
 
 export async function main(
   env: Record<string, string | undefined> = Bun.env,
@@ -31,19 +39,30 @@ export async function main(
 
   const bot = createBot(telegramConfig.botToken);
   await bot.api.setMyCommands([
+    { command: "help", description: "Список команд" },
+    { command: "progress", description: "Твоя статистика" },
     { command: "settings", description: "Настройки чата (администраторы)" },
     { command: "join", description: "Вступить в Чек-лист" },
     { command: "leave", description: "Выйти из Чек-листа" },
   ]);
 
+  wireHelpCommands(bot, { store });
   wireSettingsCommand(bot, { store, envAdminIds: telegramConfig.adminIds });
   wireChecklistCommands(bot, { store, envAdminIds: telegramConfig.adminIds });
 
   const sessionHub = new SessionHub();
+  const reminderRegistry = createReminderMessageRegistry();
   wireInboundHandlers(bot, {
     store,
     sessionHub,
-    onTurn: createTurnHandler({ store, sender: bot.api }),
+    onTurn: createTurnHandler({ store, sender: bot.api, reminderRegistry }),
+  });
+
+  startSchedulerLoop({
+    store,
+    hub: sessionHub,
+    sender: bot.api,
+    reminderRegistry,
   });
 
   await bot.start({

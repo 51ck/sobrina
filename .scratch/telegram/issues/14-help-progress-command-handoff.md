@@ -1,6 +1,6 @@
 # T43 — Help + progress command handoff
 
-Status: ready-for-agent
+Status: resolved
 
 **Problem:** Minimum command surface includes help and progress/stats entry points.
 
@@ -14,6 +14,8 @@ Status: ready-for-agent
 
 **Tasks:**
 
-- [ ] **T43.1** Lock `/help` text (commands + "talk to Sobri" pointer)
-- [ ] **T43.2** Progress/stats entry → Session + `fullStats` tool path (or stub "ask Sobri" until agent board)
-- [ ] **T43.3** Register commands with Bot API command menu
+- [x] **T43.1** Lock `/help` text (commands + "talk to Sobri" pointer)
+- [x] **T43.2** Progress/stats entry → Session + `fullStats` tool path (or stub "ask Sobri" until agent board)
+- [x] **T43.3** Register commands with Bot API command menu
+
+**Implementation note:** `packages/telegram/src/help.ts` (`HELP_TEXT`, `formatProgress`, `wireHelpCommands`). `/progress` calls core `fullStats` directly for the caller (bridged ids) and replies with the real numbers (Стрик/Антистрик/Лучший стрик/Заморозка/Трезвых дней) — no fabrication, and no agent-board Session narration exists yet in this repo phase to hand off to, so this is the ticket's own "stub 'ask Sobri' until agent board" allowance, just backed by real data instead of a placeholder. `/help`/`/progress` registered in `setMyCommands` alongside `/settings`/`/join`/`/leave`.
