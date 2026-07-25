@@ -43,12 +43,22 @@ export type DaySummaryPostResult = {
   readonly messageId: number;
 };
 
-/** T40.1/T40.2/T40.3 — load facts for the Deadline intent's Day, post as a plain message. */
+/**
+ * T40.1/T40.2/T40.3 — load facts for the Deadline intent's Day, post
+ * as a plain message. `intent.kind` must be `"deadline"` — checked at
+ * runtime (not narrowed in the type), same reasoning as {@link
+ * import("./reminder.ts").postReminder}.
+ */
 export async function postDaySummary(
   sender: OutboundSender,
   store: Store,
-  intent: WakeIntent & { readonly kind: "deadline" },
+  intent: WakeIntent,
 ): Promise<DaySummaryPostResult> {
+  if (intent.kind !== "deadline") {
+    throw new Error(
+      `postDaySummary requires a "deadline" WakeIntent, got "${intent.kind}"`,
+    );
+  }
   const facts = daySummaryFacts(store, intent.chatId, intent.dayKey);
   const text = formatDaySummary(facts);
   const telegramChatId = fromChatId(intent.chatId);
