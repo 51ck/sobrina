@@ -149,3 +149,10 @@ export {
 } from "./character.ts";
 
 export { createSobriTools, type SobriTools } from "./tools.ts";
+
+export {
+  createSobriAgent,
+  loadAgentModelId,
+  MissingModelEnvError,
+  type CreateSobriAgentOptions,
+} from "./agent.ts";
