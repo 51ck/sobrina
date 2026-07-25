@@ -175,6 +175,7 @@ export {
 export {
   TOOL_AUTHORITY_POLICY,
   DAY_RESOLUTION_POLICY,
+  CHECK_IN_POLICY,
   buildTurnContext,
   type TurnContextIds,
 } from "./turnpolicy.ts";

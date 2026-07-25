@@ -11,6 +11,7 @@ import {
 } from "./sessionturn.ts";
 import {
   buildTurnContext,
+  CHECK_IN_POLICY,
   DAY_RESOLUTION_POLICY,
   TOOL_AUTHORITY_POLICY,
 } from "./turnpolicy.ts";
@@ -82,6 +83,32 @@ describe("T54.1/T54.2/T54.3 — Day resolution policy text", () => {
       'accepts "correct" — только correctCheckIn',
     );
     expect(DAY_RESOLUTION_POLICY).toContain('accepts "none" — записывать нечего');
+  });
+});
+
+describe("T55.1/T55.3 — conversational Check-in policy text", () => {
+  test("T55.1 — Russian sober and slip phrasings map to the two intents", () => {
+    expect(CHECK_IN_POLICY).toContain('«я сегодня трезвый»');
+    expect(CHECK_IN_POLICY).toContain('intent "sober"');
+    expect(CHECK_IN_POLICY).toContain('«сорвался»');
+    expect(CHECK_IN_POLICY).toContain('intent "slip"');
+  });
+
+  test("T55.2 — writes go through the two verbs, and the join is not called separately", () => {
+    expect(CHECK_IN_POLICY).toContain(
+      "инструментами recordCheckIn / correctCheckIn",
+    );
+    expect(CHECK_IN_POLICY).toContain("recordCheckIn сам добавит");
+  });
+
+  test("T55.3 — refund is narrated from graceTokenRefunded, never promised", () => {
+    expect(CHECK_IN_POLICY).toContain("graceTokenRefunded true");
+    expect(CHECK_IN_POLICY).toContain("не обещай возврат");
+  });
+
+  test("T55.3 — no moral verdict and no drama spiral on a slip", () => {
+    expect(CHECK_IN_POLICY).toContain("без приговора и без драмы");
+    expect(CHECK_IN_POLICY).toContain("честный учёт, а не оценка человека");
   });
 });
 

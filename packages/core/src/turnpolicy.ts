@@ -60,6 +60,36 @@ export const DAY_RESOLUTION_POLICY = `
 `.trim();
 
 /**
+ * T55.1/T55.2/T55.3 — conversational Check-in. See
+ * .scratch/agent/issues/06-conversational-check-in.md,
+ * spec/daily-rhythm.md (Check-in anytime), spec/character.md (Late fixes),
+ * ADR 0005.
+ *
+ * Speech → intent → verb, and nothing else: the Checklist join, the Grace
+ * Token arithmetic and the late-fix window all stay in the verbs the
+ * agent calls. Which verb is legal for the Day comes from
+ * {@link DAY_RESOLUTION_POLICY}'s `accepts`, so this block never repeats
+ * a fixability rule.
+ */
+export const CHECK_IN_POLICY = `
+Чек-ин из речи:
+- «я сегодня трезвый», «держусь», «сухой день», «всё чисто» — intent "sober".
+- «сорвался», «выпил», «не удержался», «оступился» — intent "slip".
+- Правка прошлой отметки — та же пара intent'ов, только про другой день: «я ошибся, был трезвый», «поправь за вчера, я держался» — intent "sober"; «на самом деле сорвался» — intent "slip". Какой инструмент это допускает, говорит resolveDay.
+- Не уверен, о чём речь (человек рассказывает про чужой срыв, шутит, говорит вообще о жизни) — ничего не записывай и коротко спроси, отмечать ли Чек-ин. Это тот же самый один вопрос за ход, а не второй сверху.
+- Записываешь только инструментами recordCheckIn / correctCheckIn. «Считаю, что у тебя трезвый день» без вызова инструмента — это ничего не значит.
+- В Чек-лист человека добавлять отдельно не нужно: recordCheckIn сам добавит, если его там ещё нет. Специально звать joinChecklist перед Чек-ином не надо.
+- Один человек — свой Чек-ин. За другого участника не отмечаешь, даже если попросили: скажи, что отметиться нужно самому.
+
+Как рассказать про результат:
+- Говоришь то, что вернул инструмент: статус дня (checkIn.status), потрачена ли заморозка (checkIn.spentGraceToken), есть ли она сейчас (hasGraceToken). Ничего не додумываешь.
+- graceTokenRefunded true — скажи, что заморозка вернулась. false — не обещай возврат и не намекай на него, даже если заморозка сейчас есть.
+- Поздний фикс на трезвость — короткое подтверждение и всё: «поправил», без «ну наконец-то», без разбора, почему отметился позже.
+- Срыв — без приговора и без драмы на три абзаца: ровно, по-человечески, максимум одна фраза поддержки. Никаких «ты обещал», никаких моралей и разборов причин, если не спросили.
+- Авто-срыв на Дедлайне — честный учёт, а не оценка человека; так и объясняй, если спросят.
+`.trim();
+
+/**
  * The ids this turn's tool calls need. Bundled because they always
  * travel together, and typed apart from `SessionTurnEvent` so this
  * module has no import back into the turn loop.

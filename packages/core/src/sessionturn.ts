@@ -29,6 +29,7 @@ import { createSobriTools } from "./tools.ts";
 import { buildInstructionsForChat } from "./characterprompt.ts";
 import {
   buildTurnContext,
+  CHECK_IN_POLICY,
   DAY_RESOLUTION_POLICY,
   TOOL_AUTHORITY_POLICY,
 } from "./turnpolicy.ts";
@@ -126,6 +127,7 @@ export function buildTurnInstructions(
     buildInstructionsForChat(store, event.chatId),
     TOOL_AUTHORITY_POLICY,
     DAY_RESOLUTION_POLICY,
+    CHECK_IN_POLICY,
     buildTurnContext({
       chatId: event.chatId,
       memberId: event.memberId,

@@ -2,7 +2,12 @@ import { describe, expect, test } from "bun:test";
 import { getCheckIn } from "./checkin.ts";
 import { closeDay, ensureOpenDay } from "./day.ts";
 import { createSobriTools } from "./tools.ts";
-import { toolCtx as ctx, useMigratedStore } from "./test-helpers.ts";
+import { grantGraceToken, hasGraceToken } from "./grace.ts";
+import {
+  seedSameCalendarChat,
+  toolCtx as ctx,
+  useMigratedStore,
+} from "./test-helpers.ts";
 
 describe("T24.1 — createSobriTools (register list)", () => {
   const { freshStore } = useMigratedStore("tools");
@@ -74,7 +79,64 @@ describe("T24.2/T24.5 — Check-in + Checklist tools (smoke: write visible in te
       ctx,
     );
 
-    expect((result as { status: string }).status).toBe("sober");
+    expect(result).toMatchObject({
+      checkIn: { status: "sober" },
+      // T55.3 — nothing was spent on this slip (no token was held), so no
+      // refund may be claimed.
+      graceTokenRefunded: false,
+      hasGraceToken: false,
+    });
+  });
+
+  test("T55.3 — correctCheckIn reports a real refund, and only a real one", async () => {
+    const store = await freshStore();
+    const tools = createSobriTools(store);
+    const { todayKey } = seedSameCalendarChat(store, "chat-1");
+    grantGraceToken(store, "chat-1", "member-1");
+    ensureOpenDay(store, "chat-1", todayKey);
+    await tools.recordCheckIn.execute!(
+      { chatId: "chat-1", memberId: "member-1", dayKey: todayKey, intent: "slip" },
+      ctx,
+    );
+    expect(hasGraceToken(store, "chat-1", "member-1")).toBe(false);
+    closeDay(store, "chat-1", todayKey);
+
+    const fixed = await tools.correctCheckIn.execute!(
+      { chatId: "chat-1", memberId: "member-1", dayKey: todayKey, intent: "sober" },
+      ctx,
+    );
+
+    expect(fixed).toMatchObject({
+      checkIn: { status: "sober", spentGraceToken: false },
+      graceTokenRefunded: true,
+      hasGraceToken: true,
+    });
+  });
+
+  test("T55.3 — a member who already holds a token is not told one came back", async () => {
+    // refundGraceToken is cap-1: the token is already present, so this
+    // correction gives nothing back even though the old row spent one.
+    const store = await freshStore();
+    const tools = createSobriTools(store);
+    const { todayKey } = seedSameCalendarChat(store, "chat-1");
+    grantGraceToken(store, "chat-1", "member-1");
+    ensureOpenDay(store, "chat-1", todayKey);
+    await tools.recordCheckIn.execute!(
+      { chatId: "chat-1", memberId: "member-1", dayKey: todayKey, intent: "slip" },
+      ctx,
+    );
+    closeDay(store, "chat-1", todayKey);
+    grantGraceToken(store, "chat-1", "member-1"); // re-earned meanwhile
+
+    const fixed = await tools.correctCheckIn.execute!(
+      { chatId: "chat-1", memberId: "member-1", dayKey: todayKey, intent: "sober" },
+      ctx,
+    );
+
+    expect(fixed).toMatchObject({
+      graceTokenRefunded: false,
+      hasGraceToken: true,
+    });
   });
 
   test("join/leave/removeFromChecklist tools round-trip membership", async () => {

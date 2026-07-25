@@ -5,7 +5,12 @@
  * spec/agent.md (conflict rule).
  *
  * Every tool here is a thin, validated wrapper around an existing
- * durable verb — none of them invent behavior. `createSobriTools(store)`
+ * durable verb — none of them invent behavior. The one tool that does
+ * more than forward is `correct-check-in` (T55.3): it reads the row the
+ * verb is about to overwrite so the agent can narrate a Grace Token
+ * refund the verb performs but does not report. That is reconstruction,
+ * not new behavior, and core T27 moves it into the verb itself.
+ * `createSobriTools(store)`
  * closes over one open {@link Store} and returns the full register
  * list; MODEL_ID / provider wiring and the Character prompt pack are
  * agent board T50/T51, not here.
@@ -21,7 +26,12 @@ import {
   createAskWithOptions,
   type AskOption,
 } from "./askwithoptions.ts";
-import { joinAndRecordCheckIn, type CheckInIntent } from "./checkin.ts";
+import {
+  getCheckIn,
+  joinAndRecordCheckIn,
+  type CheckInIntent,
+} from "./checkin.ts";
+import { hasGraceToken } from "./grace.ts";
 import {
   joinChecklist,
   leaveChecklist,
@@ -67,21 +77,46 @@ function checkInAndChecklistTools(store: Store) {
     correctCheckIn: createTool({
       id: "correct-check-in",
       description:
-        "Correct a Check-in during the late-fix period (after the Day closed, until the chat's next Reminder). Refunds a spent Grace Token when correcting to sober.",
+        "Correct a Check-in during the late-fix period (after the Day closed, until the chat's next Reminder). Refunds a spent Grace Token when correcting to sober. Returns { checkIn, graceTokenRefunded, hasGraceToken }: graceTokenRefunded is true only when this correction actually put a Grace Token back, hasGraceToken is whether the member holds one now.",
       inputSchema: z.object({
         chatId: z.string(),
         memberId: z.string(),
         dayKey: z.string(),
         intent: checkInIntentSchema,
       }),
-      execute: async ({ chatId, memberId, dayKey, intent }) =>
-        correctCheckIn(
+      // T55.3 — the refund the verb performs is invisible in its return
+      // value (`writeSober` clears `spentGraceToken` before reading the row
+      // back), so the agent could only narrate «заморозку вернул» by
+      // guessing. The two pre-reads below reconstruct it: the row the verb
+      // is about to overwrite, and whether a token was already held —
+      // `refundGraceToken` is cap-1, so a member who re-earned one gets
+      // nothing "back" and must not be told otherwise.
+      //
+      // They are not inside the verb's transaction. Safe because nothing
+      // awaits between them and the verb, and `bun:sqlite` is synchronous,
+      // so no other writer can interleave — not because of the Session
+      // mutex: `@sobri/telegram`'s button path calls `correctCheckIn`
+      // directly, outside `SessionHub.runTurn`. Core T27 moves this into
+      // the verb where it belongs.
+      execute: async ({ chatId, memberId, dayKey, intent }) => {
+        const previous = getCheckIn(store, chatId, memberId, dayKey);
+        const heldTokenBefore = hasGraceToken(store, chatId, memberId);
+        const checkIn = correctCheckIn(
           store,
           chatId,
           memberId,
           dayKey,
           intent as CheckInIntent,
-        ),
+        );
+        return {
+          checkIn,
+          graceTokenRefunded:
+            previous?.spentGraceToken === true &&
+            !heldTokenBefore &&
+            checkIn.status === "sober",
+          hasGraceToken: hasGraceToken(store, chatId, memberId),
+        };
+      },
     }),
 
     joinChecklist: createTool({
