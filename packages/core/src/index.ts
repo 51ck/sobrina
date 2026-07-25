@@ -149,3 +149,30 @@ export {
 } from "./character.ts";
 
 export { createSobriTools, type SobriTools } from "./tools.ts";
+
+export {
+  createSobriAgent,
+  loadAgentModelId,
+  MissingModelEnvError,
+  type CreateSobriAgentOptions,
+} from "./agent.ts";
+
+export {
+  SOBRI_PEER_FOUNDATION,
+  buildBaseInstructions,
+  buildInstructions,
+  buildInstructionsForChat,
+  FACE_CARDS,
+  type FaceCard,
+} from "./characterprompt.ts";
+
+export {
+  runTurn,
+  createProductionAgentFactory,
+  type SessionTurnKind,
+  type SessionTurnEvent,
+  type TurnResult,
+  type SessionTurnAgent,
+  type RunTurnDeps,
+  type ProductionAgentFactoryDeps,
+} from "./sessionturn.ts";

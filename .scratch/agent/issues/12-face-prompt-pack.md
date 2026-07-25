@@ -1,6 +1,6 @@
 # T61 — Face prompt pack (Character catalog)
 
-Status: ready-for-agent
+Status: resolved
 
 **Problem:** Chat Character face must drive voice/gender; other faces are alternate faces of the same Sobri instance, not other people.
 
@@ -14,8 +14,10 @@ Status: ready-for-agent
 
 **Tasks:**
 
-- [ ] **T61.1** Prompt files: four face cards + shared foundation (from T70 character.md)
-- [ ] **T61.2** Turn injection: active face full; other faces short same-instance blurbs
-- [ ] **T61.3** Encode: no kinship claim; no noticing other faces in speech; no switch announcement
-- [ ] **T61.4** Wire agent factory to chat Character from core T25 (unset → do not run personality path; telegram T44 gates)
-- [ ] **T61.5** Smoke: apollo vs pan fixtures → different voice cues in instructions; lint/typecheck clean
+- [x] **T61.1** Prompt files: four face cards + shared foundation (from T70 character.md)
+- [x] **T61.2** Turn injection: active face full; other faces short same-instance blurbs
+- [x] **T61.3** Encode: no kinship claim; no noticing other faces in speech; no switch announcement
+- [x] **T61.4** Wire agent factory to chat Character from core T25 (unset → do not run personality path; telegram T44 gates)
+- [x] **T61.5** Smoke: apollo vs pan fixtures → different voice cues in instructions; lint/typecheck clean
+
+**Implementation note:** `packages/core/src/characterprompt.ts` (`FACE_CARDS`, `buildInstructions`, `buildInstructionsForChat`), same file as T51 since it's the same "build instructions" concern evolving, not a separate module. `unset` returns a dedicated setup-only instructions string (no face voice, no personality) rather than falling back to any default face — this is the agent-side half of the force-choose rule telegram T44 already gates on the adapter side. Tests verify active-vs-other injection precisely: the active face's full `voice` string is present, the other three's full `voice` strings are asserted **absent**, only their short `blurb` appears.

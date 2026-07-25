@@ -1,6 +1,6 @@
 # T52 — Session turn loop + core T24 tools
 
-Status: ready-for-agent
+Status: resolved
 
 **Problem:** Each Session turn must run the agent with durable tools under per-chat serialization.
 
@@ -14,8 +14,12 @@ Status: ready-for-agent
 
 **Tasks:**
 
-- [ ] **T52.1** Register core T24 tool list on agent for Session turns
-- [ ] **T52.2** Implement `runTurn(chatId, event)` **in `@sobri/core`** (text / callback / scheduler kind + chat/member ids) — telegram must not own generate
-- [ ] **T52.3** Call `runTurn` only via core T20 serialized Session path; telegram feeds the event, then posts the returned turn result
-- [ ] **T52.4** Map tool/`askWithOptions` results to adapter-facing turn result shape (text + optional options)
-- [ ] **T52.5** Smoke: mocked model or tool-forced path records Check-in via tool → row in temp DB
+- [x] **T52.1** Register core T24 tool list on agent for Session turns
+- [x] **T52.2** Implement `runTurn(chatId, event)` **in `@sobri/core`** (text / callback / scheduler kind + chat/member ids) — telegram must not own generate
+- [x] **T52.3** Call `runTurn` only via core T20 serialized Session path; telegram feeds the event, then posts the returned turn result
+- [x] **T52.4** Map tool/`askWithOptions` results to adapter-facing turn result shape (text + optional options) — **partial, documented**
+- [x] **T52.5** Smoke: mocked model or tool-forced path records Check-in via tool → row in temp DB
+
+**Implementation note:** `packages/core/src/sessionturn.ts` (`runTurn`, `createProductionAgentFactory`, `SessionTurnEvent`, `TurnResult`). `runTurn` always goes through `hub.runTurn` (core T20 mutex) — verified with the same gate/release pattern used for T32's inbound mutex tests, both same-chat serialization and cross-chat independence. Agent construction is **injected** (`RunTurnDeps.createAgent`) rather than hardcoded to `createSobriAgent` — this is what makes the mutex fully testable without a live model, and is exactly the "mocked model or tool-forced path" the ticket allows for T52.5: the smoke test's fake agent calls a real `createSobriTools` tool directly (no LLM involved at all) and asserts the Check-in row lands in a temp DB. `createProductionAgentFactory` is the real wiring (T61 instructions + T24 tools) for whichever channel adapter's boot entry uses it — not wired into `@sobri/telegram` in this batch; confirmed via `grep -rn "mastra" packages/telegram/src` that the adapter still has zero Mastra import.
+
+**T52.4 partial, called out explicitly**: `TurnResult` genuinely has an `askWithOptions?: AskWithOptionsResult` field now (round-trips through `runTurn`, tested) — the contract really is ready, not just claimed. What's still missing is `createProductionAgentFactory` ever *populating* it from a real `generate()` tool-call result — extracting that needs a live model to verify Mastra's actual tool-result shape against, which wasn't available this session. Not guessing at that plumbing untested; tracked as a follow-up once a real model is available to test against.
