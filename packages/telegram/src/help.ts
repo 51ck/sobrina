@@ -11,10 +11,8 @@
  */
 import { fullStats, type FullStats, type Store } from "@sobri/core";
 import type { Bot } from "grammy";
-import { isGroupChat } from "./inbound.ts";
+import { GROUP_ONLY_REPLY, isGroupChat } from "./inbound.ts";
 import { toChatId, toMemberId } from "./identity.ts";
-
-const GROUP_ONLY_REPLY = "Это работает только в группах.";
 
 /** T43.1 — locked /help text: commands + "talk to Sobri" pointer. */
 export const HELP_TEXT = [

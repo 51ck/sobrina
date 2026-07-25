@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { tidyReminderChrome } from "./reminderchrome.ts";
 import { createReminderMessageRegistry } from "./reminder.ts";
+import { toChatId } from "./identity.ts";
 
 function sender(overrides: {
   editMessageReplyMarkup?: () => Promise<unknown>;
@@ -32,7 +33,7 @@ describe("T42.1 — tidyReminderChrome", () => {
     });
     const registry = createReminderMessageRegistry();
 
-    await tidyReminderChrome(s, registry, "tg:chat:-1", -1);
+    await tidyReminderChrome(s, registry, -1);
 
     expect(editCalled).toBe(false);
     expect(s.sendCalls).toHaveLength(0);
@@ -51,9 +52,9 @@ describe("T42.1 — tidyReminderChrome", () => {
       },
     });
     const registry = createReminderMessageRegistry();
-    registry.set("tg:chat:-1", 42);
+    registry.set(toChatId(-1), 42);
 
-    await tidyReminderChrome(s, registry, "tg:chat:-1", -1);
+    await tidyReminderChrome(s, registry, -1);
 
     expect(calls).toHaveLength(1);
     expect(s.sendCalls).toHaveLength(0);
@@ -68,9 +69,9 @@ describe("T42.3 — edit failure fallback", () => {
       },
     });
     const registry = createReminderMessageRegistry();
-    registry.set("tg:chat:-1", 42);
+    registry.set(toChatId(-1), 42);
 
-    await tidyReminderChrome(s, registry, "tg:chat:-1", -1);
+    await tidyReminderChrome(s, registry, -1);
 
     expect(s.sendCalls).toHaveLength(1);
     expect(s.sendCalls[0]?.[0]).toBe(-1);

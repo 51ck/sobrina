@@ -12,6 +12,7 @@
  */
 import { clearInlineKeyboard, type KeyboardSender } from "./askwithoptions.ts";
 import { sendMessage, type OutboundSender } from "./outbound.ts";
+import { toChatId } from "./identity.ts";
 import type { ReminderMessageRegistry } from "./reminder.ts";
 
 const CHECKIN_ACK_FALLBACK = "Отмечено.";
@@ -25,10 +26,9 @@ const CHECKIN_ACK_FALLBACK = "Отмечено.";
 export async function tidyReminderChrome(
   sender: OutboundSender & KeyboardSender,
   registry: ReminderMessageRegistry,
-  coreChatId: string,
   telegramChatId: number,
 ): Promise<void> {
-  const messageId = registry.get(coreChatId);
+  const messageId = registry.get(toChatId(telegramChatId));
   if (messageId === undefined) return;
 
   try {

@@ -19,7 +19,6 @@ import { logTurn, type InboundTurnHook } from "./inbound.ts";
 import { handleButtonCheckIn, optionIdToCheckInIntent } from "./buttoncheckin.ts";
 import { sendMessage, type OutboundSender } from "./outbound.ts";
 import { tidyReminderChrome } from "./reminderchrome.ts";
-import { toChatId } from "./identity.ts";
 import type { KeyboardSender } from "./askwithoptions.ts";
 import type { ReminderMessageRegistry } from "./reminder.ts";
 
@@ -51,12 +50,7 @@ export function createTurnHandler(deps: TurnHandlerDeps): InboundTurnHook {
           await sendMessage(deps.sender, chat.id, result.reply);
         }
         if (result.ok) {
-          await tidyReminderChrome(
-            deps.sender,
-            deps.reminderRegistry,
-            toChatId(chat.id),
-            chat.id,
-          );
+          await tidyReminderChrome(deps.sender, deps.reminderRegistry, chat.id);
         }
         return;
       }

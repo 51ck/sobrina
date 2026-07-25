@@ -12,10 +12,9 @@ import type { Bot } from "grammy";
 import { joinChecklist, leaveChecklist, removeFromChecklist } from "@sobri/core";
 import type { Store } from "@sobri/core";
 import { toChatId, toMemberId } from "./identity.ts";
-import { isGroupChat } from "./inbound.ts";
+import { GROUP_ONLY_REPLY, isGroupChat } from "./inbound.ts";
 import { resolveIsAuthorized, type AdminApi } from "./authz.ts";
 
-const GROUP_ONLY_REPLY = "Это работает только в группах.";
 const JOIN_REPLY = "Готово: ты в Чек-листе.";
 const LEAVE_REPLY = "Готово: ты вышел(-а) из Чек-листа.";
 const REMOVE_USAGE_REPLY =
