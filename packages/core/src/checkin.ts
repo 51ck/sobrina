@@ -74,14 +74,15 @@
  *   no single transaction spans both — which is fine for a single
  *   in-process call and mirrors how other durable verbs in this package
  *   are composed from smaller idempotent verbs.
- * - **Grace Token earn (sober only):** after a sober write, calls
- *   {@link maybeEarnGraceToken} with `currentStreak = 0` as a documented
- *   interim (T15's implementation note, tech/core-tasks.md — the real
- *   Streak walk is T18.1). `graceTokenN >= 1` is enforced by
- *   `updateSettings`, so `0 < graceTokenN` always holds and no token is
- *   granted via this path yet; the call shape is correct ahead of
- *   T18.1 supplying the real Streak count. **Never called for `slip`**
- *   (ticket T14.2: explicit slip is not sober progress).
+ * - **Grace Token earn (sober only, T26):** after a sober write, reads
+ *   the member's real sober Streak ({@link currentStreak}, T18.1's walk
+ *   over history that now includes the write just committed) and passes
+ *   it to {@link maybeEarnGraceToken}. Earlier (T14/T15) this passed a
+ *   hardcoded `0` as a documented interim ahead of T18.1 landing — since
+ *   `graceTokenN >= 1` is enforced by `updateSettings`, `0 < graceTokenN`
+ *   always held, so no Check-in ever actually earned a token until this
+ *   fix (T26). **Never called for `slip`** (ticket T14.2: explicit slip
+ *   is not sober progress).
  * - **Grace Token spend (slip, T14.2):** calls {@link resolveSlip} once
  *   per `recordCheckIn(..., "slip")` call — resolveSlip's own read+spend
  *   transaction (grace.ts) makes this safe to call unconditionally,
@@ -118,6 +119,7 @@ import { isOnChecklist, joinChecklist } from "./checklist.ts";
 import { ensureOpenDay, type Day, type DayKey } from "./day.ts";
 import { maybeEarnGraceToken, refundGraceToken, resolveSlip, type SlipResolution } from "./grace.ts";
 import { getSettings } from "./settings.ts";
+import { currentStreak } from "./streak.ts";
 
 /** Caller's recorded intent — see module doc above for the `sober` / `slip` write paths. */
 export type CheckInIntent = "sober" | "slip";
@@ -372,7 +374,8 @@ export function recordCheckIn(
   // Grace Token earn is sober-progress-only (module doc) — never for slip.
   if (intent === "sober") {
     const settings = getSettings(store, chat);
-    maybeEarnGraceToken(store, chat, member, 0, settings.graceTokenN);
+    const streak = currentStreak(store, chat, member);
+    maybeEarnGraceToken(store, chat, member, streak, settings.graceTokenN);
   }
 
   return checkIn;

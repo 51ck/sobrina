@@ -94,6 +94,7 @@ export {
   computeStreak,
   computeAntistreak,
   computeLongestStreak,
+  currentStreak,
   fullStats,
   type FullStats,
 } from "./streak.ts";

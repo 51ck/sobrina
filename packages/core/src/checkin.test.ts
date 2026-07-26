@@ -225,7 +225,7 @@ describe("T14.1 — recordCheckIn (sober, open Day)", () => {
     expect(rows.n).toBe(1);
   });
 
-  test("does not grant a Grace Token via the T15 interim currentStreak = 0 call", async () => {
+  test("T26 — a sober Check-in that reaches graceTokenN grants exactly one token", async () => {
     const store = await freshStore();
     joinChecklist(store, "chat-1", "member-1");
     updateSettings(store, "chat-1", { graceTokenN: 1 });
@@ -233,7 +233,24 @@ describe("T14.1 — recordCheckIn (sober, open Day)", () => {
 
     recordCheckIn(store, "chat-1", "member-1", "2026-07-22", "sober");
 
+    expect(hasGraceToken(store, "chat-1", "member-1")).toBe(true);
+  });
+
+  test("T26 — N sober Days in a row (default graceTokenN = 3) grants a token on the Nth, not before", async () => {
+    const store = await freshStore();
+    joinChecklist(store, "chat-1", "member-1");
+
+    ensureOpenDay(store, "chat-1", "2026-07-20");
+    recordCheckIn(store, "chat-1", "member-1", "2026-07-20", "sober");
     expect(hasGraceToken(store, "chat-1", "member-1")).toBe(false);
+
+    ensureOpenDay(store, "chat-1", "2026-07-21");
+    recordCheckIn(store, "chat-1", "member-1", "2026-07-21", "sober");
+    expect(hasGraceToken(store, "chat-1", "member-1")).toBe(false);
+
+    ensureOpenDay(store, "chat-1", "2026-07-22");
+    recordCheckIn(store, "chat-1", "member-1", "2026-07-22", "sober");
+    expect(hasGraceToken(store, "chat-1", "member-1")).toBe(true);
   });
 
   test("rejects blank chatId, memberId, or dayKey", async () => {
