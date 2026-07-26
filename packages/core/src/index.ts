@@ -88,6 +88,7 @@ export {
   CheckInNotFoundError,
   type LateFixSettings,
   type LateFixRejectReason,
+  type CorrectCheckInResult,
 } from "./latefix.ts";
 
 export {

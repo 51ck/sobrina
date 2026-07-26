@@ -290,8 +290,9 @@ describe("T17.2 — correctCheckIn", () => {
     const now = new Date("2026-07-22T22:00:00Z"); // after Deadline, before next Reminder
     const corrected = correctCheckIn(store, "chat-1", "amy", "2026-07-22", "sober", now);
 
-    expect(corrected.status).toBe("sober");
-    expect(corrected.spentGraceToken).toBe(false);
+    expect(corrected.checkIn.status).toBe("sober");
+    expect(corrected.checkIn.spentGraceToken).toBe(false);
+    expect(corrected.graceTokenRefunded).toBe(true);
     expect(hasGraceToken(store, "chat-1", "amy")).toBe(true);
 
     const stored = getCheckIn(store, "chat-1", "amy", "2026-07-22");
@@ -311,9 +312,28 @@ describe("T17.2 — correctCheckIn", () => {
     const now = new Date("2026-07-22T22:00:00Z");
     const corrected = correctCheckIn(store, "chat-1", "amy", "2026-07-22", "sober", now);
 
-    expect(corrected.status).toBe("sober");
-    expect(corrected.spentGraceToken).toBe(false);
+    expect(corrected.checkIn.status).toBe("sober");
+    expect(corrected.checkIn.spentGraceToken).toBe(false);
+    expect(corrected.graceTokenRefunded).toBe(false);
     expect(hasGraceToken(store, "chat-1", "amy")).toBe(false);
+  });
+
+  test("T27 — a token re-earned since the spend is not reported as refunded (cap 1, refundGraceToken is a no-op)", async () => {
+    const store = await freshStore();
+    await setUpClosedDayChat(store);
+    grantGraceToken(store, "chat-1", "amy");
+
+    closeDayAtDeadline(store, "chat-1", "2026-07-22"); // silent -> minor_slip, token spent
+    expect(hasGraceToken(store, "chat-1", "amy")).toBe(false);
+    grantGraceToken(store, "chat-1", "amy"); // re-earned meanwhile
+
+    const now = new Date("2026-07-22T22:00:00Z");
+    const corrected = correctCheckIn(store, "chat-1", "amy", "2026-07-22", "sober", now);
+
+    expect(corrected.checkIn.status).toBe("sober");
+    // Nothing came "back" — the member already held a token going in.
+    expect(corrected.graceTokenRefunded).toBe(false);
+    expect(hasGraceToken(store, "chat-1", "amy")).toBe(true);
   });
 
   test("correcting to slip re-resolves Grace Token rules (no refund on slip-to-slip)", async () => {
@@ -328,8 +348,9 @@ describe("T17.2 — correctCheckIn", () => {
     const corrected = correctCheckIn(store, "chat-1", "amy", "2026-07-22", "slip", now);
 
     // No token available this time → major_slip, still no refund.
-    expect(corrected.status).toBe("major_slip");
-    expect(corrected.spentGraceToken).toBe(false);
+    expect(corrected.checkIn.status).toBe("major_slip");
+    expect(corrected.checkIn.spentGraceToken).toBe(false);
+    expect(corrected.graceTokenRefunded).toBe(false);
     expect(hasGraceToken(store, "chat-1", "amy")).toBe(false);
   });
 
@@ -470,7 +491,8 @@ describe("T17.3 — reject after late-fix fence (correctCheckIn)", () => {
       rightAfterClose,
     );
 
-    expect(corrected.status).toBe("sober");
+    expect(corrected.checkIn.status).toBe("sober");
+    expect(corrected.graceTokenRefunded).toBe(true);
     expect(hasGraceToken(store, "chat-1", "amy")).toBe(true); // refunded
   });
 
@@ -535,8 +557,9 @@ describe("T17.4 — late-fix close-out matrix", () => {
       now,
     );
 
-    expect(corrected.status).toBe("sober");
-    expect(corrected.spentGraceToken).toBe(false);
+    expect(corrected.checkIn.status).toBe("sober");
+    expect(corrected.checkIn.spentGraceToken).toBe(false);
+    expect(corrected.graceTokenRefunded).toBe(true);
     expect(hasGraceToken(store, "chat-1", "amy")).toBe(true);
     expect(getCheckIn(store, "chat-1", "amy", "2026-07-22")?.status).toBe(
       "sober",
