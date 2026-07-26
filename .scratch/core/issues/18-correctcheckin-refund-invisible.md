@@ -1,6 +1,6 @@
 # T27 — `correctCheckIn` does not report the refund it performed
 
-Status: needs-triage
+Status: resolved
 
 **Problem:** `correctCheckIn` (T17.2) refunds a spent Grace Token when correcting to `sober`, but its return value cannot show it: `writeSober` clears `spent_grace_token` before reading the row back, so the returned `CheckIn` looks identical whether a token came back or not. Callers that need to say «заморозка вернулась» have to read the pre-correction row themselves.
 
@@ -11,3 +11,5 @@ Agent T55 works around this in the T24 `correct-check-in` tool binding: before c
 **Spec / arch links:** [spec/stats.md](../../../spec/stats.md) (Late fix to sober → refund token), [ADR 0005](../../../docs/adr/0005-late-fix-until-next-reminder.md), [core T17](08-late-fix-until-next-reminder.md), [core T24](15-mastra-tool-bindings.md), [agent T55](../../agent/issues/06-conversational-check-in.md)
 
 **Out of scope:** Changing refund rules; the same question for `recordCheckIn` (its returned row already shows `spentGraceToken` for a slip)
+
+**Implementation note:** `correctCheckIn` (`packages/core/src/latefix.ts`) now returns `CorrectCheckInResult` — `{ checkIn, graceTokenRefunded }` — computed inside its own `store.db.transaction`, before `writeSober` runs. `graceTokenRefunded` is `existing.spentGraceToken && !hasGraceToken(...)` read at that point: the same two conditions `writeSober`'s internal refund call re-checks moments later on the identical, unmodified row, so neither read can go stale (no await in between, one transaction). The `!hasGraceToken` half matters because `refundGraceToken` is cap-1 — a member who re-earned a token since the spend already holds one, so the write is a no-op and reporting a refund would be wrong; a dedicated verb-level test locks this (`latefix.test.ts`, "a token re-earned since the spend is not reported as refunded"). Correcting to `slip` always reports `false` (never refunds). The T24 `correct-check-in` tool binding (`tools.ts`) dropped its two pre-reads (`getCheckIn` + `hasGraceToken` outside the transaction) and now just forwards the verb's own `graceTokenRefunded`, plus a fresh `hasGraceToken` read for "holds one now" — `getCheckIn` import removed as it's no longer used there. `packages/telegram/src/buttoncheckin.ts` needed no change — it already discarded `correctCheckIn`'s return value. Updated every existing `latefix.test.ts` assertion that read the old bare-`CheckIn` shape (`corrected.status` → `corrected.checkIn.status`, etc.) and added explicit `graceTokenRefunded` assertions to each. Full suite green (`bun test`: 502 pass), lint/typecheck clean.

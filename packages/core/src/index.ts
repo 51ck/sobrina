@@ -88,12 +88,14 @@ export {
   CheckInNotFoundError,
   type LateFixSettings,
   type LateFixRejectReason,
+  type CorrectCheckInResult,
 } from "./latefix.ts";
 
 export {
   computeStreak,
   computeAntistreak,
   computeLongestStreak,
+  currentStreak,
   fullStats,
   type FullStats,
 } from "./streak.ts";

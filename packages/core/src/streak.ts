@@ -108,6 +108,23 @@ function readStatusHistory(
 }
 
 /**
+ * Store-backed convenience over {@link computeStreak} (T26) — reads
+ * `check_ins` history fresh via the same query {@link fullStats} uses.
+ * Added for `checkin.ts`'s Grace Token earn call: `recordCheckIn` needs
+ * the member's real sober Streak right after a sober write, and
+ * reimplementing this module's history query there would duplicate it.
+ */
+export function currentStreak(
+  store: Store,
+  chatId: string,
+  memberId: string,
+): number {
+  const chat = requireChatId(chatId);
+  const member = requireMemberId(memberId);
+  return computeStreak(readStatusHistory(store, chat, member));
+}
+
+/**
  * Full stats bundle (T18.4) for one Checklist member: Streak,
  * Antistreak, Longest Streak, Grace Token presence, and minimal totals
  * (total sober Days / total Check-in Days — spec/stats.md leaves totals

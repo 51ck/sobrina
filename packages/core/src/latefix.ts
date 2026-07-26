@@ -138,6 +138,36 @@
  *
  * `now` is threaded straight through to {@link isLateFixAllowed} (same
  * injectable-`now` convention as this module's other exports).
+ *
+ * ## T27 — refund visibility
+ *
+ * {@link correctCheckIn} returns {@link CorrectCheckInResult} — `{
+ * checkIn, graceTokenRefunded }` — rather than a bare `CheckIn`.
+ * `writeSober` (checkin.ts) refunds a token internally but clears
+ * `spent_grace_token` before reading the row back, so the returned
+ * `CheckIn` alone cannot show whether a refund happened.
+ *
+ * `graceTokenRefunded` is true only when the correction actually put a
+ * token back: the existing row had `spentGraceToken` **and** the member
+ * doesn't already hold one. That second half matters because
+ * `refundGraceToken` is cap-1 (grace.ts) — a member who re-earned a
+ * token after the original spend already holds one, so `writeSober`'s
+ * internal refund call is a no-op observable effect, and reporting a
+ * refund would be a lie (`tools.test.ts`'s "a member who already holds
+ * a token is not told one came back" locks this). Both reads (the
+ * existing row, and whether a token is held) happen inside the same
+ * `store.db.transaction` as the write, before it runs and with no await
+ * in between — so neither can go stale by the time `writeSober` makes
+ * its own, identical checks moments later. Correcting to `slip` never
+ * refunds (module doc "To `slip`" above), so it always reports `false`.
+ *
+ * Before this, the T24 `correct-check-in` tool binding (`tools.ts`)
+ * reconstructed this same pair of reads *outside* the verb's
+ * transaction — safe only by accident (synchronous `bun:sqlite`, no
+ * await in between), not by any actual mutex, since
+ * `packages/telegram/src/buttoncheckin.ts` calls this verb directly,
+ * outside `SessionHub.runTurn`. That workaround is gone; the tool now
+ * just forwards this result.
  */
 import type { Store } from "./store.ts";
 import { isOnChecklist } from "./checklist.ts";
@@ -155,7 +185,7 @@ import {
   shiftDayKey,
   type DayKey,
 } from "./day.ts";
-import { resolveSlip } from "./grace.ts";
+import { hasGraceToken, resolveSlip } from "./grace.ts";
 import { getSettings, type ChatSettings } from "./settings.ts";
 
 /**
@@ -311,17 +341,24 @@ export class CheckInNotFoundError extends Error {
   }
 }
 
+/** T27 — {@link correctCheckIn}'s result: the corrected row, plus whether this correction refunded a Grace Token (module doc "T27 — refund visibility"). */
+export type CorrectCheckInResult = {
+  readonly checkIn: CheckIn;
+  readonly graceTokenRefunded: boolean;
+};
+
 /**
  * Correct a Check-in's stored status on a **closed** Day during the
  * late-fix window (T17.2, ADR 0005) — see module doc "T17.2 —
- * correctCheckIn" for the full write behavior and gate order.
+ * correctCheckIn" for the full write behavior and gate order, and "T27 —
+ * refund visibility" for why the result isn't a bare {@link CheckIn}.
  *
  * Requires Checklist membership (same as `recordCheckIn`), the late-fix
  * window still open at `now` per {@link isLateFixAllowed}, and an
  * existing Check-in row for `(chatId, memberId, dayKey)`. Correcting to
  * `sober` refunds a spent Grace Token via {@link writeSober}; correcting
  * to `slip` re-resolves Grace Token rules via {@link resolveSlip} +
- * {@link writeSlip}, same as an open-Day slip write.
+ * {@link writeSlip}, same as an open-Day slip write — and never refunds.
  *
  * `now` defaults to `new Date()` but is always injectable — passed
  * straight through to {@link isLateFixAllowed}.
@@ -333,12 +370,12 @@ export function correctCheckIn(
   dayKey: DayKey,
   intent: CheckInIntent,
   now: Date = new Date(),
-): CheckIn {
+): CorrectCheckInResult {
   const chat = requireChatId(chatId);
   const member = requireMemberId(memberId);
   const key = requireDayKey(dayKey);
 
-  const run = store.db.transaction((): CheckIn => {
+  const run = store.db.transaction((): CorrectCheckInResult => {
     if (!isOnChecklist(store, chat, member)) {
       throw new NotOnChecklistError(chat, member);
     }
@@ -353,15 +390,24 @@ export function correctCheckIn(
       throw new LateFixNotAllowedError(chat, key, reason);
     }
 
-    if (!getCheckIn(store, chat, member, key)) {
+    const existing = getCheckIn(store, chat, member, key);
+    if (!existing) {
       throw new CheckInNotFoundError(chat, member, key);
     }
 
     if (intent === "slip") {
       const resolution = resolveSlip(store, chat, member);
-      return writeSlip(store, chat, member, key, resolution);
+      const checkIn = writeSlip(store, chat, member, key, resolution);
+      return { checkIn, graceTokenRefunded: false };
     }
-    return writeSober(store, chat, member, key);
+    // Same two conditions writeSober's internal refund call re-checks on
+    // this identical, unmodified state moments later (module doc "T27 —
+    // refund visibility") — no write has run between these reads and
+    // that one, so neither can have gone stale.
+    const graceTokenRefunded =
+      existing.spentGraceToken && !hasGraceToken(store, chat, member);
+    const checkIn = writeSober(store, chat, member, key);
+    return { checkIn, graceTokenRefunded };
   });
   return run();
 }
