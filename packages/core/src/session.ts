@@ -18,10 +18,15 @@
  *   runs (no-op by default — Phase 1 has no Profile/Diary to refactor
  *   yet, per spec/memory.md).
  *
- * Ephemeral turn/message history itself is not stored here — this hub
- * only owns Session identity, the mutex, and the idle clock. The agent
- * board (T52 `runTurn` wiring) is what will actually accumulate and
- * then drop that history on idle close.
+ * Ephemeral turn/message history **is** stored here as of T73 (see
+ * .scratch/phase1-gaps/issues/02-session-transcript-buffer.md): each
+ * Session carries a RAM-only transcript ring
+ * ({@link SessionHub.appendTranscript} / {@link SessionHub.readTranscript}),
+ * bounded by both {@link SESSION_TRANSCRIPT_MAX_ENTRIES} and
+ * {@link SESSION_TRANSCRIPT_MAX_CHARS}. It dies with the Session — on
+ * idle close a snapshot is handed to {@link MemoryRefactorHook} and the
+ * ring is dropped; a process restart loses it outright, as
+ * spec/session.md requires.
  */
 
 /** T20.1 — idle timeout, locked mid-range of spec/session.md's ~5–10 minute quiet window. */
@@ -30,13 +35,54 @@ export const SESSION_IDLE_TIMEOUT_MS = 7 * 60 * 1000;
 /** T20.5 — coalesce window for burst events (button/edit spam). Not applied to ordinary turns. */
 export const SESSION_COALESCE_WINDOW_MS = 1500;
 
+/**
+ * T73 — max turn records kept per Session. Tunable: raise for longer
+ * recall, lower to shrink the prompt budget T64 injects this under.
+ */
+export const SESSION_TRANSCRIPT_MAX_ENTRIES = 40;
+
+/**
+ * T73 — max total characters across the ring, evaluated alongside
+ * {@link SESSION_TRANSCRIPT_MAX_ENTRIES} so a few long messages cannot
+ * blow the prompt budget. The newest record is never evicted by this
+ * cap: one overlong message must not empty the whole window. Tunable.
+ */
+export const SESSION_TRANSCRIPT_MAX_CHARS = 8000;
+
 export type Session = {
   readonly chatId: string;
   readonly startedAt: number;
 };
 
-/** Invoked on idle close (T20.4). No-op by default in Phase 1 (no Profile/Diary yet). */
-export type MemoryRefactorHook = (chatId: string) => void | Promise<void>;
+/**
+ * T73 — one line of the Session's ephemeral transcript. No
+ * `displayName`: member names do not exist in this system yet (memory
+ * board T74), and `kind` is deliberately absent too — `SessionTurnKind`
+ * (sessionturn.ts) describes why a turn ran, not what was said, and
+ * importing it here would make a module cycle.
+ */
+export type TranscriptEntry = {
+  /** Absent = Sobri's own line, or a member the channel could not name. */
+  readonly memberId?: string;
+  readonly role: "member" | "sobri";
+  readonly text: string;
+  readonly at: number;
+};
+
+/**
+ * Invoked on idle close (T20.4). No-op by default in Phase 1 (no
+ * Profile/Diary yet).
+ *
+ * `transcript` is a **snapshot** (T73) taken before the Session entry is
+ * deleted — by the time the hook runs the Session is already gone and
+ * its ring is unreachable, so the hook holds the only remaining copy.
+ * This is what Phase 2's memory writer consumes to summarise the recent
+ * exchange. Oldest-first.
+ */
+export type MemoryRefactorHook = (
+  chatId: string,
+  transcript: readonly TranscriptEntry[],
+) => void | Promise<void>;
 
 export type SessionHubOptions = {
   readonly idleTimeoutMs?: number;
@@ -48,6 +94,10 @@ type SessionEntry = {
   idleTimer: ReturnType<typeof setTimeout>;
   /** Tail of the per-chat turn chain — always settles, regardless of the turn's own outcome. */
   queue: Promise<void>;
+  /** T73 — RAM-only transcript ring, oldest-first. Dies with the Session. */
+  transcript: TranscriptEntry[];
+  /** Running `text.length` total of {@link SessionEntry.transcript}. */
+  transcriptChars: number;
 };
 
 export class SessionHub {
@@ -93,6 +143,39 @@ export class SessionHub {
     return result;
   }
 
+  /**
+   * T73 — append one line to the chat's live Session transcript. Does
+   * **not** count as activity: the idle timer is left alone, so writing
+   * a record can never extend a Session's life (`getOrStart` / `runTurn`
+   * own that). Starts nothing — with no open Session the record has
+   * nowhere to go and is dropped, which is not an error.
+   */
+  appendTranscript(chatId: string, entry: TranscriptEntry): void {
+    const open = this.entries.get(chatId);
+    if (!open) return;
+
+    open.transcript.push(entry);
+    open.transcriptChars += entry.text.length;
+
+    while (
+      open.transcript.length > SESSION_TRANSCRIPT_MAX_ENTRIES ||
+      (open.transcript.length > 1 &&
+        open.transcriptChars > SESSION_TRANSCRIPT_MAX_CHARS)
+    ) {
+      const evicted = open.transcript.shift();
+      if (!evicted) break;
+      open.transcriptChars -= evicted.text.length;
+    }
+  }
+
+  /**
+   * T73 — the current transcript window, oldest-first. Empty when the
+   * chat has no open Session.
+   */
+  readTranscript(chatId: string): readonly TranscriptEntry[] {
+    return this.entries.get(chatId)?.transcript.slice() ?? [];
+  }
+
   /** Number of currently open Sessions — test/introspection only. */
   get size(): number {
     return this.entries.size;
@@ -103,6 +186,8 @@ export class SessionHub {
       session: { chatId, startedAt: Date.now() },
       idleTimer: this.scheduleIdleClose(chatId),
       queue: Promise.resolve(),
+      transcript: [],
+      transcriptChars: 0,
     };
     this.entries.set(chatId, entry);
     return entry;
@@ -124,8 +209,14 @@ export class SessionHub {
 
   /** Idle fired (T20.4): close Session, then run the memory-refactor hook. */
   private async closeIdle(chatId: string): Promise<void> {
-    if (!this.entries.delete(chatId)) return;
-    await this.onIdleClose(chatId);
+    const entry = this.entries.get(chatId);
+    if (!entry) return;
+    // T73 — snapshot before the delete. The delete stays *ahead* of the
+    // await on purpose (T20.4): a message arriving mid-close must start
+    // a fresh Session rather than queue behind the closing one.
+    const transcript = entry.transcript.slice();
+    this.entries.delete(chatId);
+    await this.onIdleClose(chatId, transcript);
   }
 }
 

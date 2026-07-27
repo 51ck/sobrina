@@ -111,9 +111,12 @@ export {
   createCoalescer,
   SESSION_IDLE_TIMEOUT_MS,
   SESSION_COALESCE_WINDOW_MS,
+  SESSION_TRANSCRIPT_MAX_ENTRIES,
+  SESSION_TRANSCRIPT_MAX_CHARS,
   type Session,
   type SessionHubOptions,
   type MemoryRefactorHook,
+  type TranscriptEntry,
 } from "./session.ts";
 
 export {
