@@ -6,6 +6,20 @@
  * (T41). Inbound wiring lives in `inbound.ts` (T32); this entry
  * assembles config -> store -> bot -> handlers -> scheduler -> start.
  *
+ * T78 — polling runs through `@grammyjs/runner` instead of `bot.start()`:
+ * updates are processed **concurrently across chats, sequentially within
+ * one**. `bot.start()` awaits each update's handler before fetching the
+ * next, and since T72 the handler contains a model round-trip, so one
+ * member's message in one group stalled delivery for every chat the bot
+ * serves — seconds normally, up to `SESSION_TURN_TIMEOUT_MS` when a
+ * provider hangs. The per-chat `SessionHub` mutex cannot help: it
+ * serialises turns *inside* a chat, while the blocking sat one layer
+ * above in the shared update loop. `sequentialize` keyed by chat id
+ * restores the in-chat ordering the runner would otherwise drop (the
+ * SessionHub and inbound.ts's T72 ordering both depend on it), and is
+ * registered first so it covers every slow handler below. See
+ * .scratch/phase1-gaps/issues/03-poll-loop-head-of-line-blocking.md.
+ *
  * T38.1/T39.1/T43.3 — command handlers (`/settings`, `/join`, `/leave`,
  * `/remove`, `/help`, `/progress`) are wired **before** the generic
  * `message` catch-all: Grammy's Composer stops at the first handler
@@ -37,6 +51,8 @@ import {
   openStore,
   SessionHub,
 } from "@sobri/core";
+import { run, sequentialize } from "@grammyjs/runner";
+import type { Context } from "grammy";
 import { loadTelegramConfig } from "./config.ts";
 import { createBot } from "./bot.ts";
 import { wireInboundHandlers } from "./inbound.ts";
@@ -58,6 +74,15 @@ export async function main(
   migrate(store);
 
   const bot = createBot(telegramConfig.botToken);
+
+  // T78 — first middleware, ahead of every handler that can be slow: the
+  // runner below hands out updates concurrently, and this is what keeps
+  // two messages from the same chat in arrival order. Updates without a
+  // chat (e.g. `my_chat_member` edge cases) key to `undefined`, which
+  // sequentialize leaves unconstrained — correct, nothing in this process
+  // orders those against a chat.
+  bot.use(sequentialize((ctx: Context) => ctx.chat?.id.toString()));
+
   await bot.api.setMyCommands([
     { command: "help", description: "Список команд" },
     { command: "progress", description: "Твоя статистика" },
@@ -128,11 +153,21 @@ export async function main(
     );
   });
 
-  await bot.start({
-    onStart: (botInfo) => {
-      console.log(`sobri telegram boot ok bot=@${botInfo.username}`);
-    },
-  });
+  // T78 — `run()` has no `onStart` hook, so resolve bot info explicitly
+  // and keep the boot line byte-identical (ops greps for it).
+  await bot.init();
+  console.log(`sobri telegram boot ok bot=@${bot.botInfo.username}`);
+
+  // Concurrency cap is set explicitly rather than left at the runner's
+  // default of 500: with sequentialize keyed by chat, this is the number
+  // of *distinct chats* whose turns — each one a model round-trip — may
+  // be in flight at once. Tunable; Phase 3 revisits it together with the
+  // other rate/spend caps.
+  const runner = run(bot, { sink: { concurrency: 25 } });
+
+  // The handle is what the next slice hangs graceful shutdown off; for
+  // now just stay alive until the runner stops, as `bot.start()` did.
+  await runner.task();
 }
 
 if (import.meta.main) {
