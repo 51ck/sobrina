@@ -129,7 +129,9 @@ export async function main(
       // internally, same as the scheduler runners) and deliberately
       // without `hub`: the inbound path already holds this chat's mutex
       // (inbound.ts), so re-entering SessionHub.runTurn would deadlock.
-      runSessionTurn: createMessageTurnRunner({ store, model }),
+      // T73.2 — `recorder` is the hub's append-only transcript face, not
+      // the hub as a lock: it cannot re-enter runTurn.
+      runSessionTurn: createMessageTurnRunner({ store, model, recorder: sessionHub }),
     }),
   });
 
