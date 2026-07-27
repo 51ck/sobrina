@@ -191,6 +191,8 @@ export {
 
 export {
   runTurn,
+  runTurnHeld,
+  createMessageTurnRunner,
   createProductionAgentFactory,
   buildTurnInstructions,
   reminderDefaultOptions,
@@ -203,6 +205,8 @@ export {
   REMINDER_FALLBACK_TEXT,
   type ReminderWake,
   type ReminderTurnRunnerDeps,
+  type MessageTurnEvent,
+  type MessageTurnRunnerDeps,
   type SessionTurnKind,
   type SessionTurnEvent,
   type TurnResult,

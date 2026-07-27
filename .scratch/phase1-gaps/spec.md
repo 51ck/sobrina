@@ -2,7 +2,7 @@
 
 Two things Phase 1 documented as its own work and closed without delivering. Both were found while reviewing the Phase 2 memory board ([`.scratch/memory/`](../memory/spec.md)); neither is memory work, and Phase 2 cannot start on top of them.
 
-IDs **T72–T73**.
+IDs **T72–T73**, plus **T78–T79** raised by reviewing T72's own diff.
 
 ## Why
 
@@ -18,12 +18,18 @@ Phase 2's injection ticket caps "the last 20–50 messages" and its writer ticke
 
 1. **T72** Free-text turn wiring — group speech reaches `runTurn`, agent replies
 2. **T73** Author-tagged Session transcript buffer — the history both Phase 2 injection and the writer read
+3. **T78** Poll loop head-of-line blocking — a model round-trip in one chat must not stall every other chat
+4. **T79** Agent-built option ids can collide with the Reminder's Check-in ids
+
+T78 and T79 are **T72 fallout**, found reviewing its diff rather than planned up front. T78 is a live regression the moment T72 ships (grammy polls sequentially, and T72 put a model call in that loop). T79 is latent until agent T52.4 lands, and would then let a tapped button write a Check-in nobody intended.
 
 ## Build order
 
 ```text
 T72 free-text turn wiring
-  → T73 transcript buffer      (T72 gives it something to record)
+  → T78 poll loop concurrency    (T72 makes the loop blocking; fix before a live group)
+  → T73 transcript buffer        (T72 gives it something to record)
+  → T79 option id collision      (before agent T52.4 arms it)
   → Phase 2 memory board (T63–T69, T74–T77)
 ```
 

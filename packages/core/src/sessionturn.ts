@@ -98,14 +98,32 @@ export type RunTurnDeps = {
  * supplied none, the core default labels are attached, so a Reminder can
  * never reach the chat as a question with no way to answer it.
  */
-export async function runTurn(
+export function runTurn(
   deps: RunTurnDeps,
   event: SessionTurnEvent,
 ): Promise<TurnResult> {
-  const result = await deps.hub.runTurn(event.chatId, () => {
-    const agent = deps.createAgent(event);
-    return agent.generate(event.text);
-  });
+  return deps.hub.runTurn(event.chatId, () => runTurnHeld(deps.createAgent, event));
+}
+
+/**
+ * T72 — the turn body itself, with **no** hub and **no** lock: the caller
+ * is responsible for holding this chat's mutex before calling it. See
+ * .scratch/phase1-gaps/issues/01-free-text-turn-wiring.md.
+ *
+ * This exists because the Telegram inbound path already holds the
+ * per-chat mutex (`packages/telegram/src/inbound.ts:88` wraps the turn in
+ * `sessionHub.runTurn`), and a nested {@link SessionHub.runTurn} for the
+ * same chat deadlocks — the outer call has already set the chat's queue
+ * to its own completion, so the inner call waits on a promise that only
+ * settles after it returns. A caller that does *not* already hold the
+ * lock must use {@link runTurn} instead.
+ */
+export async function runTurnHeld(
+  createAgent: (event: SessionTurnEvent) => SessionTurnAgent,
+  event: SessionTurnEvent,
+): Promise<TurnResult> {
+  const agent = createAgent(event);
+  const result = await agent.generate(event.text);
 
   if (result.askWithOptions !== undefined) {
     // Re-validate through core T22 rather than trusting the shape: an
@@ -222,6 +240,60 @@ export function createReminderTurnRunner(
         text: buildReminderTurnInput(wake.dayKey),
       },
     );
+}
+
+/**
+ * T72 — the turn input for a member-driven turn: whatever was actually
+ * said (or the label behind a tapped button), passed through as-is. See
+ * .scratch/phase1-gaps/issues/01-free-text-turn-wiring.md.
+ */
+/**
+ * T72 — deps for {@link createMessageTurnRunner}. `createAgent` is the
+ * same test seam {@link RunTurnDeps} carries and for the same reason
+ * (T52.5): without it, the only way to exercise this runner is a live
+ * model, so the lock-free wiring it exists to guarantee cannot be
+ * regression-tested. Production omits it and gets
+ * {@link createProductionAgentFactory}.
+ */
+export type MessageTurnRunnerDeps = ProductionAgentFactoryDeps & {
+  readonly createAgent?: (event: SessionTurnEvent) => SessionTurnAgent;
+};
+
+export type MessageTurnEvent = {
+  readonly chatId: string;
+  readonly memberId?: string;
+  readonly text: string;
+  /**
+   * Always "message", and optional because that is the default. Button
+   * taps do not run a model turn — the adapter answers them from core
+   * verbs directly — so there is no callback kind here.
+   */
+  readonly kind?: Extract<SessionTurnKind, "message">;
+};
+
+/**
+ * T72 — the free-text / button Session turn, ready for a channel
+ * adapter's inbound path to call. Core owns the whole turn (which agent,
+ * which policy, what comes back); the adapter is left with "post this".
+ *
+ * Unlike {@link ReminderTurnRunnerDeps}, these deps carry **no** `hub` —
+ * that absence is the type-level signal that this runner does not lock.
+ * It calls {@link runTurnHeld}, so its caller (the inbound path, which is
+ * already inside `sessionHub.runTurn` for this chat) keeps holding the
+ * mutex; re-entering the hub here would deadlock. See
+ * .scratch/phase1-gaps/issues/01-free-text-turn-wiring.md.
+ */
+export function createMessageTurnRunner(
+  deps: MessageTurnRunnerDeps,
+): (event: MessageTurnEvent) => Promise<TurnResult> {
+  const createAgent = deps.createAgent ?? createProductionAgentFactory(deps);
+  return (event) =>
+    runTurnHeld(createAgent, {
+      kind: event.kind ?? "message",
+      chatId: event.chatId,
+      ...(event.memberId === undefined ? {} : { memberId: event.memberId }),
+      text: event.text,
+    });
 }
 
 export type ProductionAgentFactoryDeps = {

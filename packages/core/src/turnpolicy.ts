@@ -38,6 +38,32 @@ export const TOOL_AUTHORITY_POLICY = `
 `.trim();
 
 /**
+ * T72 — when *not* to speak. See
+ * .scratch/phase1-gaps/issues/01-free-text-turn-wiring.md, spec/agent.md,
+ * spec/character.md.
+ *
+ * The inbound handler wakes a turn on **every** group message, so without
+ * this block Sobri answers members talking to each other — one model call
+ * and one post per line, in a chat where most talk is not addressed to it.
+ * The mechanism already exists and is channel-agnostic: **empty text is
+ * the "stay quiet" signal**, and the Telegram adapter's `postTurnResult`
+ * posts nothing for a blank answer. This block is what tells the model
+ * that returning nothing is an option at all.
+ *
+ * Conversational turns only (see {@link buildTurnPolicy}) — never
+ * `reminder` or `deadline`, where a silent turn would drop the daily
+ * rhythm's own message.
+ */
+export const SILENCE_POLICY = `
+Когда молчать:
+- Участники разговаривают между собой — это не твой ход. В таком случае верни пустой ответ: пустой текст значит «промолчать», и в чат ничего не отправится.
+- Говоришь, когда: обращаются к тебе или спрашивают тебя; рассказывают, как прошёл день, или заявляют Чек-ин; за тобой осталось обещание вернуться к теме; человек прямо просит у группы поддержки.
+- Молчание — нормальный и правильный исход хода, а не провал. Не выдавливай из себя дежурную фразу, смайлик, «понял», «я тут» или поддакивание только ради того, чтобы что-то сказать.
+- Не встревай в каждый разговор ради пользы. Отвечать на всё хуже, чем ответить там, где нужно.
+- Это правило не отменяет правил леджера: Чек-ин из речи отрабатываешь всегда, на прямой вопрос отвечаешь всегда.
+`.trim();
+
+/**
  * T54.1/T54.2/T54.3 — Day resolution in dialogue. See
  * .scratch/agent/issues/05-day-resolution-in-dialogue.md,
  * spec/daily-rhythm.md (Day resolution), CONTEXT.md.
@@ -177,6 +203,9 @@ export function buildTurnPolicy(kind: SessionTurnKind): readonly string[] {
     default:
       return [
         TOOL_AUTHORITY_POLICY,
+        // Before the dialogue rules, so the ones after it can override:
+        // a Check-in intent or a direct question is still answered.
+        SILENCE_POLICY,
         DAY_RESOLUTION_POLICY,
         CHECK_IN_POLICY,
         PROGRESS_POLICY,

@@ -11,8 +11,10 @@ import {
 } from "./sessionturn.ts";
 import {
   buildTurnContext,
+  buildTurnPolicy,
   CHECK_IN_POLICY,
   DAY_RESOLUTION_POLICY,
+  SILENCE_POLICY,
   TOOL_AUTHORITY_POLICY,
 } from "./turnpolicy.ts";
 import {
@@ -109,6 +111,61 @@ describe("T55.1/T55.3 — conversational Check-in policy text", () => {
   test("T55.3 — no moral verdict and no drama spiral on a slip", () => {
     expect(CHECK_IN_POLICY).toContain("без приговора и без драмы");
     expect(CHECK_IN_POLICY).toContain("честный учёт, а не оценка человека");
+  });
+});
+
+describe("T72 — silence policy text", () => {
+  test("names the empty answer as the way to stay out of a conversation", () => {
+    expect(SILENCE_POLICY).toContain("это не твой ход");
+    expect(SILENCE_POLICY).toContain("верни пустой ответ");
+    expect(SILENCE_POLICY).toContain("в чат ничего не отправится");
+  });
+
+  test("lists the occasions that do earn a reply", () => {
+    for (const occasion of [
+      "обращаются к тебе",
+      "заявляют Чек-ин",
+      "осталось обещание вернуться к теме",
+      "просит у группы поддержки",
+    ]) {
+      expect(SILENCE_POLICY).toContain(occasion);
+    }
+  });
+
+  test("silence is a correct outcome, not a prompt for filler", () => {
+    expect(SILENCE_POLICY).toContain("нормальный и правильный исход хода");
+    expect(SILENCE_POLICY).toContain("«я тут»");
+    expect(SILENCE_POLICY).toContain("Отвечать на всё хуже");
+  });
+
+  test("never overrides the ledger rules it sits above", () => {
+    expect(SILENCE_POLICY).toContain("не отменяет правил леджера");
+    expect(SILENCE_POLICY).toContain("на прямой вопрос отвечаешь всегда");
+  });
+});
+
+describe("T72 — silence policy is conversational turns only", () => {
+  test("message and callback turns carry it", () => {
+    expect(buildTurnPolicy("message")).toContain(SILENCE_POLICY);
+    expect(buildTurnPolicy("callback")).toContain(SILENCE_POLICY);
+  });
+
+  test("a Reminder is never told it may stay quiet", () => {
+    expect(buildTurnPolicy("reminder")).not.toContain(SILENCE_POLICY);
+  });
+
+  test("a Day Summary is never told it may stay quiet", () => {
+    expect(buildTurnPolicy("deadline")).not.toContain(SILENCE_POLICY);
+  });
+
+  test("the Check-in rules come after it, so they win", () => {
+    const policy = buildTurnPolicy("message");
+    expect(policy.indexOf(CHECK_IN_POLICY)).toBeGreaterThan(
+      policy.indexOf(SILENCE_POLICY),
+    );
+    expect(policy.indexOf(SILENCE_POLICY)).toBeGreaterThan(
+      policy.indexOf(TOOL_AUTHORITY_POLICY),
+    );
   });
 });
 

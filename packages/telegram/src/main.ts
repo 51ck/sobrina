@@ -15,10 +15,12 @@
  * `wireInboundHandlers`' unconditional `callback_query` catch-all, or the
  * catch-all would consume every settings-menu button tap first.
  *
- * `MODEL_ID` is required here (core `loadAgentModelId`): since agent T56
- * the Reminder is a real Session turn in the chat's Character voice, so a
- * bot booting without a model would post voiceless Reminders — fail fast
- * instead.
+ * `MODEL_ID` is required here (core `loadAgentModelId`): every path that
+ * speaks is a real Session turn in the chat's Character voice — Reminders
+ * since agent T56, and since T72 the inbound path too, so a bot booting
+ * without a model could not answer speech at all. Fail fast instead.
+ * That also fixes the order below: the model id resolves *before*
+ * `wireInboundHandlers` builds the turn handler that needs it.
  *
  * The Reminder message registry (`reminder.ts`, T35.3) is created once
  * here and shared between the scheduler loop (writes it on post) and
@@ -26,6 +28,7 @@
  * so a button tap can find the Reminder the scheduler just posted.
  */
 import {
+  createMessageTurnRunner,
   createReminderTurnRunner,
   createSummaryTurnRunner,
   loadAgentModelId,
@@ -73,17 +76,23 @@ export async function main(
 
   const sessionHub = new SessionHub();
   const reminderRegistry = createReminderMessageRegistry();
+  const model = loadAgentModelId(env);
+  const turnRunnerDeps = { store, hub: sessionHub, model };
   wireInboundHandlers(bot, {
     store,
     sessionHub,
-    onTurn: createTurnHandler({ store, sender: bot.api, reminderRegistry }),
+    onTurn: createTurnHandler({
+      store,
+      sender: bot.api,
+      reminderRegistry,
+      // T72 — built once at boot (it constructs the agent factory
+      // internally, same as the scheduler runners) and deliberately
+      // without `hub`: the inbound path already holds this chat's mutex
+      // (inbound.ts), so re-entering SessionHub.runTurn would deadlock.
+      runSessionTurn: createMessageTurnRunner({ store, model }),
+    }),
   });
 
-  const turnRunnerDeps = {
-    store,
-    hub: sessionHub,
-    model: loadAgentModelId(env),
-  };
   startSchedulerLoop({
     store,
     hub: sessionHub,
@@ -93,6 +102,30 @@ export async function main(
     // this process only posts what they return.
     runReminderTurn: createReminderTurnRunner(turnRunnerDeps),
     runSummaryTurn: createSummaryTurnRunner(turnRunnerDeps),
+  });
+
+  // T72.4 — failure isolation at the poll loop. Grammy's *default* error
+  // handler calls `bot.stop()`, so one unhandled throw out of any handler
+  // ends long polling and the bot goes silent until a human restarts it.
+  // turn.ts guards its own free-text branch, but the button Check-in
+  // branch is not guarded by design (buttoncheckin.ts rethrows anything
+  // that isn't DayClosedError/late-fix, sendMessage's retry propagates on
+  // a second failure, tidyReminderChrome is bare) — this is what covers
+  // them. Log one structured line (same shape as inbound.ts's logTurn)
+  // and swallow: a dropped update is strictly better than a dead bot in
+  // a chat that expects a daily rhythm. See
+  // .scratch/phase1-gaps/issues/01-free-text-turn-wiring.md.
+  bot.catch((err) => {
+    console.log(
+      JSON.stringify({
+        event: "telegram.handler_failed",
+        updateId: err.ctx.update.update_id,
+        chatId: err.ctx.chat?.id ?? null,
+        userId: err.ctx.from?.id ?? null,
+        error:
+          err.error instanceof Error ? err.error.message : String(err.error),
+      }),
+    );
   });
 
   await bot.start({

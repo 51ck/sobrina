@@ -15,6 +15,8 @@
  * **once** as plain, unescaped text with no `parse_mode` — never crashes
  * the caller. A second failure propagates.
  */
+import type { TurnResult } from "@sobri/core";
+import { toInlineKeyboard } from "./askwithoptions.ts";
 
 export const TELEGRAM_PARSE_MODE = "HTML" as const;
 
@@ -84,4 +86,34 @@ export function editMessageText(
     text,
     extras,
   );
+}
+
+/**
+ * T72 — post a core `TurnResult` (text + optional closed choice). See
+ * .scratch/phase1-gaps/issues/01-free-text-turn-wiring.md.
+ *
+ * A blank or whitespace-only `turn.text` posts **nothing** and returns
+ * `null`: that is how a turn says "stay out of this one". In a group,
+ * `wireInboundHandlers` runs a turn on *every* message, and answering
+ * all of them would be both wrong (Sobri is a peer in the chat, not a
+ * bot that talks over it) and expensive (one model call per line of
+ * unrelated conversation). Silence must therefore be representable, and
+ * empty text is that signal.
+ */
+export async function postTurnResult(
+  sender: OutboundSender,
+  telegramChatId: number,
+  turn: TurnResult,
+): Promise<{ message_id: number } | null> {
+  if (turn.text.trim() === "") {
+    return null;
+  }
+  const keyboard =
+    turn.askWithOptions === undefined
+      ? undefined
+      : toInlineKeyboard(turn.askWithOptions);
+
+  return sendMessage(sender, telegramChatId, turn.text, {
+    reply_markup: keyboard,
+  });
 }

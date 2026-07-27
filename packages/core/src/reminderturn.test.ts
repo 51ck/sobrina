@@ -21,6 +21,7 @@ import {
   DAY_SUMMARY_POLICY,
   PROGRESS_POLICY,
   REMINDER_VOICE_POLICY,
+  SILENCE_POLICY,
   TOOL_AUTHORITY_POLICY,
   buildTurnPolicy,
 } from "./turnpolicy.ts";
@@ -145,9 +146,13 @@ describe("T56.3 — policy set per turn kind", () => {
     ]);
   });
 
+  // T72 added SILENCE_POLICY here: the inbound path wakes a turn on every
+  // group message, so a conversational turn has to be told that saying
+  // nothing is an option. A scheduler turn never gets it — see below.
   test("a conversational turn keeps Day resolution + Check-in + Progress, without Reminder voice", () => {
     expect(buildTurnPolicy("message")).toEqual([
       TOOL_AUTHORITY_POLICY,
+      SILENCE_POLICY,
       DAY_RESOLUTION_POLICY,
       CHECK_IN_POLICY,
       PROGRESS_POLICY,
