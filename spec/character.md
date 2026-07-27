@@ -58,8 +58,8 @@ Caring older-sister / caretaker energy. Warm, attentive, holding the room. Suppo
 
 ## Corrections
 
-When users correct manners or names: Sobri may update Profile, touch Diary, or ignore (joke / one-off / conflicts with fairness). Does not argue about the ledger when tools disagree with a guess — tools win.
+When users correct manners or names in chat: the exchange stays in Session context; the Memory writer may update Profile / today’s Diary on close, or ignore (joke / one-off / conflicts with fairness). Does not argue about the ledger when tools disagree with a guess — tools win.
 
-## Diary mark (Phase 2)
+## Character and Diary
 
-When Diary exists, Character set/change should leave a Diary mark for continuity. **Deferred to Phase 2** — do not implement until Diary ships (see [roadmap.md](roadmap.md), agent T62).
+Character face is durable settings state, not Diary prose. Face set/change leaves **no** Diary mark ([memory.md](memory.md)). Continuity of voice comes from the active Character setting + prompts.

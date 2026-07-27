@@ -13,7 +13,9 @@ Sobri may:
 - Send Reminder and Day Summary; record and correct Check-ins via durable verbs
 - Resolve which Day a Check-in targets (smart default; ask if unclear)
 - Join people to Checklist when they Check-in (button or speech)
-- Update Chat Profile / Diary; decide whether to keep manners corrections
+- Remember via the Memory writer on Session close; decide whether manners corrections are worth keeping ([memory.md](memory.md))
+- Recall older Diary of **this** chat when needed (read only mid-Session)
+- Know a member across chats through their Member Profile ([ADR 0009](../docs/adr/0009-member-profile-crosses-chats.md))
 - Read full stats for Checklist members when asked
 - Vary askWithOptions labels when special chrome is truly needed (default Красавчик / Оступился)
 
@@ -23,7 +25,10 @@ Sobri may not:
 - Bypass Grace Token / status rules
 - Record or correct a Check-in **on another member's behalf** — each member marks their own (see [checklist.md](checklist.md))
 - Lead with Antistreak in ordinary Summary or greetings
-- Load another chat’s memory into this chat’s context
+- Load another chat’s Diary or Chat Profile into this chat’s context
+- Voice a member's material in a chat where that member has not raised the topic themselves, or to anyone but that member ([memory.md](memory.md) Voicing)
+- Voice any memory on a turn where a member reports a slip
+- State a pattern or frequency claim about a person
 - Claim kinship (“I’m your brother/sister”) or narrate Character switches in chat
 
 ## Conceptual capabilities
@@ -37,7 +42,8 @@ Sobri may not:
 | **Ask with options** | Closed choices; caption length limited |
 | **Answer progress** | Narrate tool-backed stats |
 | **Full stats** | Request bundle per Checklist member |
-| **Recall / update memory** | Profile, Diary digest, Diary recall, refactor |
+| **Recall memory** | Diary recall (read, this chat); Member Profile + roster + Chat Profile + digest injection; writes are the Memory writer on Session close, not a reply-time tool |
+| **Forget** | Remove what a member asks to be forgotten, and say so once ([memory.md](memory.md) Forgetting) |
 | **Checklist** | Join / leave / admin remove |
 | **Settings** | Admins change Reminder, Deadline, TZ, N, Character |
 

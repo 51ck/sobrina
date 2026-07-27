@@ -58,13 +58,28 @@ One in-flight agentic conversation runtime per chat. Idle-timeout close; turns s
 _Avoid_: equating with Day or Reminder→Deadline span
 _RU_: сессия (mostly internal)
 
+**Member Profile**:
+Free-form markdown about one person — address form, grammatical gender, life context, goals, self-named triggers, boundaries, coping that worked, dated commitments. Keyed by member and **carried across every chat** they share with Sobri; the speaker's is injected each turn, others appear only as a roster line. What may be *said* from it is narrower than what is stored — see Voicing.
+_Avoid_: per-chat copies of the same person; loading every member's Profile each turn; chat-level material (tone, jokes, lore) living here
+_RU_: профиль участника
+
 **Chat Profile**:
-Stable free-form markdown about how the chat works (tone, nicknames, manners, lore pointers).
+Stable free-form markdown about how one group works: tone, manners, running jokes, who-is-who, lore pointers. Chat-scoped, never leaves the chat.
+_Avoid_: person facts living here instead of the Member Profile
 _RU_: профиль чата
 
 **Diary**:
-Dated/continuity free-form markdown; append + refactor. Short digest injected each turn; full text via recall.
+Chat-scoped continuity prose stored as one dated entry per Day, built from **appended notes** — the writer adds a note per Session close and never rewrites an earlier one. Rewritten only by compaction, and only for the Day that went over cap. Digest of the last few days injected each turn; older entries only via capped recall.
+_Avoid_: one growing Diary blob; rewriting the whole day on every close; injecting the full Diary; Character face marks in Diary
 _RU_: дневник
+
+**Voicing**:
+The rules limiting what Sobri may *say* from memory, as distinct from what it stores: only in a chat where that person raised the topic, only to that person, nothing on a slip turn, fuzzy time, no pattern claims, one reference per message. Load-bearing for privacy because the Member Profile crosses chats.
+_Avoid_: treating storage scope as the privacy boundary; reading stored prose aloud
+
+**Memory writer**:
+The pass that decides what to store — separate prompt and structured output from the reply persona, run after the answer on Session close. Sole automatic write path for Member Profile, Chat Profile and Diary. Appends a Diary note rather than rewriting the Day. Writes meaning (preferences, goals, self-named triggers, boundaries, commitments), never ledger facts, Character face, or third-party data. Writes about Sobri in the third person so any Character face can voice it.
+_Avoid_: the replying agent doing extraction inline; mid-Session memory write tools; storing statuses/streaks as prose; `ключ: значение` label prose
 
 **Day Summary**:
 Post after Deadline: heroes and support; soft line if quiet; no Antistreak scoreboard.

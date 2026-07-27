@@ -12,7 +12,7 @@ Own the pure-idea product specification for Sobri: what the service is, who Sobr
 - Stats rules (statuses, Grace Token, Streak / Antistreak)
 - Checklist membership
 - Agentic Session lifecycle (idea level)
-- Chat Profile / Diary memory
+- Member Profile / Chat Profile / Diary memory, and what may be voiced from it
 - Telegram UX principles
 - Product roadmap phases
 
@@ -52,6 +52,6 @@ Idea documents:
 | [stats.md](stats.md) | Statuses, Grace Token, streaks, full stats, late fix |
 | [checklist.md](checklist.md) | Membership, join/leave |
 | [session.md](session.md) | Agentic Session lifecycle |
-| [memory.md](memory.md) | Profile, Diary, injection, corrections |
+| [memory.md](memory.md) | Member/Chat Profile, dated Diary, injection, capped recall, Memory writer, save policy, voicing, forgetting |
 | [telegram-ux.md](telegram-ux.md) | Group UX, `/settings`, Character, askWithOptions |
 | [roadmap.md](roadmap.md) | Product phases |

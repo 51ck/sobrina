@@ -41,5 +41,7 @@ Does not own product vision (`spec/`) or glossary (`CONTEXT.md`).
 | [`.scratch/foundation/`](../.scratch/foundation/) | Foundation: monorepo, env, lint/typecheck, DB, boot (T1–T6, resolved) |
 | [`.scratch/core/`](../.scratch/core/) | Core: ledger, Grace Token, Session hub, scheduler, durable verbs (T10–T25, plus follow-up defects T26–T27) |
 | [`.scratch/telegram/`](../.scratch/telegram/) | Telegram: Grammy group adapter, `/settings`, Character title, Reminder buttons, Summary delivery (T30–T44) |
-| [`.scratch/agent/`](../.scratch/agent/) | Agent: Mastra agent, character prompts, face pack, Session turns, Summary/stats voice (T50–T62) |
+| [`.scratch/agent/`](../.scratch/agent/) | Agent: Mastra agent, character prompts, face pack, Session turns, Summary/stats voice (T50–T61; T62 `wontfix`) |
 | [`.scratch/character/`](../.scratch/character/) | Character / Sobri: SPEC lock + package rename (T70–T71, resolved) |
+| [`.scratch/phase1-gaps/`](../.scratch/phase1-gaps/) | Phase 1 gaps: free-text turn wiring, Session transcript buffer (T72–T73) — blocks Phase 2 |
+| [`.scratch/memory/`](../.scratch/memory/) | Memory Phase 2: Member Profile (cross-chat) + Chat Profile + dated Diary, injection, capped recall, writer on Session close, voicing, forget (T63–T69, T74–T77) |

@@ -31,7 +31,7 @@ Not available to arbitrary Checklist members.
 - On set/change: apply **admin custom title** via Telegram `setChatAdministratorCustomTitle` using the face’s RU code name (Пан / Артемида / Аполлон / Гестия) in the chat’s language
 - Title is **best-effort** — if the bot is not an administrator (or the API rejects), settings still save; no blocking error spiral for the admin
 - **No chat narration** on face switch — do not post “Character changed” / roleplay notices; next speech simply uses the new voice
-- Diary Character mark on set/change waits for Diary (**Phase 2**)
+- Face set/change leaves **no** Diary mark — Character is settings, not memory prose
 
 ## Commands (idea)
 
