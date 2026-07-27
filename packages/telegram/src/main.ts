@@ -64,6 +64,21 @@ import { createTurnHandler } from "./turn.ts";
 import { createReminderMessageRegistry } from "./reminder.ts";
 import { startSchedulerLoop } from "./scheduler.ts";
 
+/**
+ * T78 — upper bound on the in-flight drain at shutdown.
+ *
+ * `runner.stop()` waits for every running handler, and a handler is a
+ * Session turn that turn.ts only gives up on after
+ * `SESSION_TURN_TIMEOUT_MS` (60s). Waiting that long is its own outage:
+ * process supervisors (systemd `TimeoutStopSec`, Docker/Compose stop,
+ * Kubernetes `terminationGracePeriodSeconds`) follow SIGTERM with
+ * SIGKILL after ~10s by default, so an unbounded drain just gets killed
+ * anyway — with no log line explaining what was lost. This value must
+ * stay **below** the supervisor's own kill timeout, so the deadline
+ * belongs to us and we always get the exit line out.
+ */
+const SHUTDOWN_DRAIN_TIMEOUT_MS = 8_000;
+
 export async function main(
   env: Record<string, string | undefined> = Bun.env,
 ): Promise<void> {
@@ -165,8 +180,85 @@ export async function main(
   // other rate/spend caps.
   const runner = run(bot, { sink: { concurrency: 25 } });
 
-  // The handle is what the next slice hangs graceful shutdown off; for
-  // now just stay alive until the runner stops, as `bot.start()` did.
+  // T78 — graceful shutdown. Without this the process died mid-flight on
+  // every deploy or restart, and with the concurrency above that is up to
+  // 25 in-flight Session turns killed at once — each one a member's
+  // message that got no reply and never will. `runner.stop()` stops
+  // fetching, interrupts the pending `getUpdates`, and resolves once all
+  // running middleware is done; `runner.size()` is the number of updates
+  // still being processed, which is what makes a lossy deploy visible.
+  // Registered here rather than at module scope on purpose: the handlers
+  // need the runner, and `main()` is imported by tests. See
+  // .scratch/phase1-gaps/issues/03-poll-loop-head-of-line-blocking.md.
+  //
+  // Phase 2 hook — memory board T66.9 (await pending memory writers on
+  // SIGTERM) extends *this* path: flush the writers inside the raced
+  // block below, so their wait shares the same deadline and the same
+  // exit line.
+  let shuttingDown = false;
+  const shutdown = async (signal: "SIGTERM" | "SIGINT"): Promise<void> => {
+    if (shuttingDown) {
+      // Second signal during the drain — an operator hitting Ctrl-C twice
+      // means "now". Do not queue another drain; abandon the turns still
+      // in flight and say so.
+      console.log(
+        JSON.stringify({
+          event: "telegram.shutdown_forced",
+          signal,
+          inFlight: runner.size(),
+        }),
+      );
+      process.exit(1);
+    }
+    shuttingDown = true;
+
+    const inFlightAtSignal = runner.size();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let drained: boolean;
+    try {
+      drained = await Promise.race([
+        // A rejected stop is still a stop: log it as undrained rather
+        // than letting it escape into an unhandled rejection.
+        runner.stop().then(
+          () => true,
+          () => false,
+        ),
+        new Promise<boolean>((resolve) => {
+          timer = setTimeout(() => {
+            resolve(false);
+          }, SHUTDOWN_DRAIN_TIMEOUT_MS);
+        }),
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+
+    // Same structured-JSON shape as inbound.ts's logTurn and the T72.4
+    // `bot.catch` line above.
+    console.log(
+      JSON.stringify({
+        event: "telegram.shutdown",
+        signal,
+        drained,
+        deadlineMs: SHUTDOWN_DRAIN_TIMEOUT_MS,
+        inFlightAtSignal,
+        // Non-zero here with `drained: false` = turns dropped by this
+        // deploy.
+        inFlightAtExit: runner.size(),
+      }),
+    );
+    process.exit(0);
+  };
+
+  // Once per signal; re-entry is handled by the `shuttingDown` guard, not
+  // by re-registering.
+  for (const signal of ["SIGTERM", "SIGINT"] as const) {
+    process.on(signal, () => {
+      void shutdown(signal);
+    });
+  }
+
+  // Stay alive until the runner stops, as `bot.start()` did.
   await runner.task();
 }
 
