@@ -1,6 +1,6 @@
 # T75 — Voicing rules
 
-Status: ready-for-agent
+Status: claimed
 
 **Problem:** Nobody owns the rule "whose memory may be voiced in front of whom." The board's first draft punted it to agent T51's peer-foundation prompt; T51 is `resolved` and its shipped `SOBRI_PEER_FOUNDATION` contains no member-privacy line at all — it forbids fake ledger, kinship, persistence narration and shame, and nothing else. The most consequential group-chat memory rule currently exists in zero files.
 
