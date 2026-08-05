@@ -380,6 +380,40 @@ describe("T37/T72 — free text runs a Session turn, never invents a Check-in", 
   });
 });
 
+describe("T79 — agent-built option ids cannot write a Check-in", () => {
+  const { freshStore } = useMigratedStore("turn-t79");
+
+  test("T79.2 — colliding sober id on a non-Reminder message writes no Check-in", async () => {
+    const store = await freshStore();
+    const sender = fakeSender();
+    const runner = fakeTurnRunner({ text: "не должно прозвучать" });
+    // A real Reminder is on record for the chat — the trap is that an
+    // agent-built askWithOptions reused the same option id on a *different*
+    // message. Only a tap on message 100 (the Reminder) may write.
+    const reminderRegistry = createReminderMessageRegistry();
+    reminderRegistry.set(toChatId(-50), 100);
+    const handler = createTurnHandler({
+      store,
+      sender,
+      reminderRegistry,
+      runSessionTurn: runner.run,
+    });
+
+    await handler({
+      kind: "callback_query",
+      chat: { id: -50, type: "supergroup" },
+      userId: 100,
+      text: "askopt:sober",
+      askWithOptions: { kind: "option", optionId: REMINDER_SOBER_OPTION_ID },
+      messageId: 200,
+    });
+
+    expect(isOnChecklist(store, toChatId(-50), toMemberId(100))).toBe(false);
+    expect(sender.sent).toHaveLength(0);
+    expect(runner.calls).toHaveLength(0);
+  });
+});
+
 describe("T42 — createTurnHandler tidies Reminder chrome on a successful Check-in", () => {
   const { freshStore } = useMigratedStore("turn");
 

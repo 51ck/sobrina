@@ -21,5 +21,5 @@ This is unreachable **today** only because `createProductionAgentFactory` does n
 **Tasks:**
 
 - [x] **T79.1** Namespace Check-in option ids, or gate the button branch on a registered Reminder message — gated on `ReminderMessageRegistry` + callback `messageId`
-- [ ] **T79.2** Test: an agent-built option with a colliding id writes no Check-in
+- [x] **T79.2** Test: an agent-built option with a colliding id writes no Check-in
 - [ ] **T79.3** Cross-reference from agent T52.4 so completing it cannot silently arm this
