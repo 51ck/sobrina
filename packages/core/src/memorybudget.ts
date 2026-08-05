@@ -60,3 +60,18 @@ export const SESSION_HISTORY_BUDGET_CHARS = 8000;
  * compaction rewrites oldest notes only. Phase 3 tunes this.
  */
 export const DIARY_DAY_BUDGET_CHARS = 2000;
+
+/**
+ * Recall tool total result size (T65.2). Spec ≤900 tokens → chars via
+ * the shared divisor. Phase 3 tunes ([.scratch/memory/backlog.md]).
+ */
+export const RECALL_RESULT_BUDGET_CHARS = 2250;
+
+/** Recall max dated notes returned (T65.2) — ≈3–5 in spec. */
+export const RECALL_MAX_RESULTS = 5;
+
+/**
+ * Half-window around a match in characters (~40 tokens × divisor).
+ * Truncating from the head can drop the matched span.
+ */
+export const RECALL_WINDOW_RADIUS_CHARS = 100;
