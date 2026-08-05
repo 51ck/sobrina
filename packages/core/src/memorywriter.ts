@@ -441,6 +441,18 @@ export async function applyMemoryWriterEdits(
       // T68.2 — newest note already durable; compact older notes if needed.
       const dayNotes = readDiaryDay(store, chatId, dayKey);
       const diaryCap = enforceDiaryDayCap(dayNotes, DIARY_DAY_BUDGET_CHARS);
+      const diaryChars = diaryCap.notes.reduce((s, n) => s + n.body.length, 0);
+      // T77.3 — per-Day size / notes / compaction / over-cap sample.
+      counter("memory.cap", {
+        kind: "diary_day",
+        chatId,
+        chars: diaryChars,
+        budget: DIARY_DAY_BUDGET_CHARS,
+        notes: diaryCap.notes.length,
+        over_cap: diaryCap.overCapPersisted ? 1 : 0,
+        compacted: diaryCap.compacted ? 1 : 0,
+        preservation_failed: diaryCap.preservationFailed ? 1 : 0,
+      });
       if (diaryCap.preservationFailed) {
         log({
           event: "memory.diary.compaction_preservation_failed",
@@ -461,7 +473,7 @@ export async function applyMemoryWriterEdits(
           event: "memory.diary.over_cap_persisted",
           chatId,
           dayKey,
-          chars: diaryCap.notes.reduce((s, n) => s + n.body.length, 0),
+          chars: diaryChars,
           budget: DIARY_DAY_BUDGET_CHARS,
         });
       }
@@ -477,6 +489,19 @@ function logProfileCap(
   id: string,
   capped: ReturnType<typeof enforceProfileCap>,
 ): void {
+  const budget =
+    kind === "member_profile"
+      ? MEMBER_PROFILE_BUDGET_CHARS
+      : CHAT_PROFILE_BUDGET_CHARS;
+  // T77.3 — size sample every write (distribution), plus over-cap flag.
+  counter("memory.cap", {
+    kind,
+    chatId,
+    chars: capped.body.length,
+    budget,
+    over_cap: capped.overCapPersisted ? 1 : 0,
+    anti_amnesia_rejected: capped.antiAmnesiaRejected ? 1 : 0,
+  });
   if (capped.antiAmnesiaRejected) {
     log({
       event: "memory.profile.anti_amnesia_rejected",
@@ -492,10 +517,7 @@ function logProfileCap(
       kind,
       id,
       chars: capped.body.length,
-      budget:
-        kind === "member_profile"
-          ? MEMBER_PROFILE_BUDGET_CHARS
-          : CHAT_PROFILE_BUDGET_CHARS,
+      budget,
     });
   }
 }

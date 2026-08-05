@@ -5,8 +5,8 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 import { setCounterEmitForTests } from "./counter.ts";
-import { resetChatMemoryLocksForTests } from "./memory.ts";
 import {
+  applyMemoryWriterEdits,
   awaitPendingMemoryWriters,
   resetMemoryWriterStateForTests,
   runMemoryWriterPass,
@@ -14,6 +14,11 @@ import {
   type CreateMemoryWriter,
   type MemoryWriterPassDeps,
 } from "./memorywriter.ts";
+import {
+  resetChatMemoryLocksForTests,
+  writeMemberProfile,
+} from "./memory.ts";
+import { MEMBER_PROFILE_BUDGET_CHARS } from "./memorybudget.ts";
 import {
   seedSameCalendarChat,
   useMigratedStore,
@@ -174,5 +179,70 @@ describe("T77.2 — writer counters", () => {
     expect(
       lines.some((l) => l.counter === "memory.writer.dropped_on_exit"),
     ).toBe(true);
+  });
+});
+
+describe("T77.3 — cap counters", () => {
+  const { freshStore } = useMigratedStore("t77-cap");
+
+  test("profile and diary size samples; over_cap flagged; no body prose", async () => {
+    const store = await freshStore();
+    const { todayKey } = seedSameCalendarChat(store, "chat-cap");
+    const fat = `факт-${"Я".repeat(MEMBER_PROFILE_BUDGET_CHARS + 80)}`;
+    const lines = captureCounters();
+
+    await applyMemoryWriterEdits(
+      store,
+      "chat-cap",
+      todayKey,
+      "sess:chat-cap:1",
+      {
+        forgetQueries: [],
+        memberEdits: [{ memberId: "m1", body: fat }],
+        chatProfileBody: null,
+        diaryNote: "сегодня держался",
+      },
+    );
+
+    const caps = lines.filter((l) => l.counter === "memory.cap");
+    expect(caps.some((l) => l.kind === "member_profile")).toBe(true);
+    expect(caps.some((l) => l.kind === "diary_day")).toBe(true);
+    const profile = caps.find((l) => l.kind === "member_profile")!;
+    expect(typeof profile.chars).toBe("number");
+    expect(typeof profile.budget).toBe("number");
+    expect(profile.over_cap === 0 || profile.over_cap === 1).toBe(true);
+    for (const line of caps) {
+      for (const v of Object.values(line)) {
+        expect(String(v)).not.toContain(fat);
+        expect(String(v)).not.toContain("сегодня держался");
+      }
+    }
+  });
+
+  test("under-budget write still emits a distribution sample", async () => {
+    const store = await freshStore();
+    await writeMemberProfile(store, "chat-u", "m1", "коротко");
+    const { todayKey } = seedSameCalendarChat(store, "chat-u");
+    const lines = captureCounters();
+
+    await applyMemoryWriterEdits(
+      store,
+      "chat-u",
+      todayKey,
+      "src",
+      {
+        forgetQueries: [],
+        memberEdits: [{ memberId: "m1", body: "коротко и ясно" }],
+        chatProfileBody: null,
+        diaryNote: null,
+      },
+    );
+
+    const profile = lines.find(
+      (l) => l.counter === "memory.cap" && l.kind === "member_profile",
+    );
+    expect(profile).toBeDefined();
+    expect(profile!.over_cap).toBe(0);
+    expect(profile!.chars).toBe("коротко и ясно".length);
   });
 });
