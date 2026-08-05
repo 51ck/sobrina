@@ -189,6 +189,16 @@ export {
 } from "./memorybudget.ts";
 
 export {
+  listDigestCandidateDays,
+  formatDiaryDayBlock,
+  buildDiaryDigest,
+  buildRosterBlock,
+  buildSessionHistoryBlock,
+  buildTurnMemoryInjection,
+  type TurnMemoryInjectionInput,
+} from "./turninjection.ts";
+
+export {
   getMemberIdentity,
   touchMemberTelegramIdentity,
   setMemberAddressForm,

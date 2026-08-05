@@ -34,8 +34,13 @@ export const CHAT_PROFILE_BUDGET_CHARS = 500;
 /** Diary digest — ~600 tokens across the last few Days. Truncated at Day boundaries. */
 export const DIGEST_BUDGET_CHARS = 1500;
 
-/** Soft per-other-member roster line — ~15 tokens. */
-export const ROSTER_PER_MEMBER_BUDGET_CHARS = 38;
+/**
+ * Soft per-other-member roster line. Spec starts at ~15 tokens for a
+ * short known-gender line; unknown-gender copy is longer on purpose
+ * («род неизвестен, без родовых окончаний»), so the soft cap sits
+ * near ~40 tokens to avoid constant false alarms.
+ */
+export const ROSTER_PER_MEMBER_BUDGET_CHARS = 100;
 
 /**
  * Max distinct Days considered for the digest window (spec: last 3–7).

@@ -38,7 +38,7 @@ describe("T64.1 — budget constants and estimateTokens", () => {
     expect(MEMBER_PROFILE_BUDGET_CHARS).toBe(750);
     expect(CHAT_PROFILE_BUDGET_CHARS).toBe(500);
     expect(DIGEST_BUDGET_CHARS).toBe(1500);
-    expect(ROSTER_PER_MEMBER_BUDGET_CHARS).toBe(38);
+    expect(ROSTER_PER_MEMBER_BUDGET_CHARS).toBe(100);
     expect(DIGEST_MAX_DAYS).toBe(7);
     expect(SESSION_HISTORY_BUDGET_CHARS).toBe(8000);
   });
