@@ -104,6 +104,9 @@ describe("T66.1 — writer prompt voice", () => {
     expect(MEMORY_WRITER_SYSTEM_PROMPT).toContain("третье лицо");
     expect(MEMORY_WRITER_SYSTEM_PROMPT).toContain("открыто: спросить у Ани");
     expect(MEMORY_WRITER_SYSTEM_PROMPT).toContain("я обещала");
+    // T65.4 — lore pointers so recall can fire on older threads.
+    expect(MEMORY_WRITER_SYSTEM_PROMPT).toContain("## указатели");
+    expect(MEMORY_WRITER_SYSTEM_PROMPT).toContain("с 2026-03");
   });
 });
 
