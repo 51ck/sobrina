@@ -40,7 +40,7 @@ Four rules the whole board serves:
 | **T67** | Save policy — keep/never lists, payload check, no label prose ← **resolved** |
 | **T75** | Voicing rules — who may hear what, on which turn, in which chat ← **resolved** |
 | **T68** | Caps enforcement — compress on write, compact oldest, never reject the newest ← **resolved** |
-| **T65** | Capped recall — query + period → ≈3–5 short dated notes, Russian-tolerant matching |
+| **T65** | Capped recall — query + period → ≈3–5 short dated notes, Russian-tolerant matching ← **resolved** |
 | **T76** | Forget path — remove it, leave no trace of the request |
 | **T77** | Observability — the counters Phase 3 needs to tune any of these numbers |
 | **T69** | Unstub + integration — retire the T59 guarantees, end-to-end tests |
@@ -56,7 +56,7 @@ T64 injection                              ← resolved
   → T66 writer pass  +  T67 save policy   ← resolved (shipped together)
   → T75 voicing rules                     ← resolved
   → T68 caps enforcement                  ← resolved (lands so live chats won't persist over-budget text)
-  → T65 recall                 (after the writer, so it is tuned on real prose)
+  → T65 recall                 ← resolved (after the writer, so it is tuned on real prose)
   → T76 forget path            (reuses T65's matcher)
   → T77 observability
   → T69 unstub + integration

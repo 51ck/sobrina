@@ -240,7 +240,8 @@ describe("T64.5 / T64.7 — assembly order, empty omit, golden prompt", () => {
     const instructions = buildTurnInstructions(store, event, now);
     expect(instructions).not.toContain("Профиль чата:");
     expect(instructions).not.toContain("Профиль участника");
-    expect(instructions).not.toContain("Дневник");
+    // Injection header only — policy text may mention diary/recall in prose.
+    expect(instructions).not.toContain("Дневник (последние дни):");
     expect(instructions).not.toContain("Участники Чек-листа:");
     expect(instructions).not.toContain("Недавний разговор:");
     expect(instructions).toContain(TOOL_AUTHORITY_POLICY);
