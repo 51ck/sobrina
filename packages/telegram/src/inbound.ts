@@ -119,18 +119,23 @@ export async function handleInboundEvent(
   await deps.sessionHub.runTurn(coreChatId, () => (deps.onTurn ?? logTurn)(event));
 }
 
+/** T74 — Telegram User fields the identity strip cares about. */
+function telegramIdentityFields(
+  from: { first_name?: string; username?: string } | undefined,
+): Pick<NormalizedInboundEvent, "firstName" | "username"> {
+  return {
+    ...(from?.first_name !== undefined ? { firstName: from.first_name } : {}),
+    ...(from?.username !== undefined ? { username: from.username } : {}),
+  };
+}
+
 export function wireInboundHandlers(bot: Bot, deps: InboundDeps): void {
   bot.on("message", (ctx) =>
     handleInboundEvent(deps, {
       kind: "message",
       chat: ctx.chat ? { id: ctx.chat.id, type: ctx.chat.type } : undefined,
       userId: ctx.from?.id,
-      ...(ctx.from?.first_name !== undefined
-        ? { firstName: ctx.from.first_name }
-        : {}),
-      ...(ctx.from?.username !== undefined
-        ? { username: ctx.from.username }
-        : {}),
+      ...telegramIdentityFields(ctx.from),
       text: ctx.message.text ?? null,
     }),
   );
@@ -146,12 +151,7 @@ export function wireInboundHandlers(bot: Bot, deps: InboundDeps): void {
       kind: "callback_query",
       chat: ctx.chat ? { id: ctx.chat.id, type: ctx.chat.type } : undefined,
       userId: ctx.from?.id,
-      ...(ctx.from?.first_name !== undefined
-        ? { firstName: ctx.from.first_name }
-        : {}),
-      ...(ctx.from?.username !== undefined
-        ? { username: ctx.from.username }
-        : {}),
+      ...telegramIdentityFields(ctx.from),
       text: data ?? null,
       askWithOptions: data ? decodeAskWithOptionsCallback(data) : undefined,
       // T79 — carry the host message id so the button Check-in branch can

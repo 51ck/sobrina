@@ -132,8 +132,8 @@ export async function touchMemberTelegramIdentity(
       store.db
         .query(
           `INSERT INTO member_profiles
-             (member_id, body, body_chars, display_name, username, gender)
-           VALUES (?, '', 0, ?, ?, 'unknown')`,
+             (member_id, body, body_chars, revision, display_name, username, gender)
+           VALUES (?, '', 0, 1, ?, ?, 'unknown')`,
         )
         .run(mid, displayName, username);
     } else {
@@ -173,8 +173,8 @@ export async function setMemberAddressForm(
       store.db
         .query(
           `INSERT INTO member_profiles
-             (member_id, body, body_chars, address_form, gender)
-           VALUES (?, '', 0, ?, 'unknown')`,
+             (member_id, body, body_chars, revision, address_form, gender)
+           VALUES (?, '', 0, 1, ?, 'unknown')`,
         )
         .run(mid, form);
     } else {
@@ -213,8 +213,8 @@ export async function setMemberGender(
       store.db
         .query(
           `INSERT INTO member_profiles
-             (member_id, body, body_chars, gender)
-           VALUES (?, '', 0, ?)`,
+             (member_id, body, body_chars, revision, gender)
+           VALUES (?, '', 0, 1, ?)`,
         )
         .run(mid, g);
     } else {
