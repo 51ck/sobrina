@@ -1,6 +1,6 @@
 # T65 — Capped recall tool
 
-Status: ready-for-agent
+Status: claimed
 
 **Problem:** [ADR 0003](../../../docs/adr/0003-memory-markdown-and-injection.md) says "full Diary only via recall tool", which as written is an unbounded read — one call could blow the whole context. Recall must answer a **question**, not open the archive ([ADR 0007](../../../docs/adr/0007-dated-diary-capped-recall-memory-writer.md)).
 
