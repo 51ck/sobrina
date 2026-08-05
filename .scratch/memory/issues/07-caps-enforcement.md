@@ -1,6 +1,6 @@
 # T68 — Caps enforcement (Profile compression, Diary compaction)
 
-Status: ready-for-agent
+Status: claimed
 
 **Problem:** [memory.md](../../../spec/memory.md) says Profiles over cap must compress on write and that nothing may be stored which injection would then have to truncate. Without enforcement a Profile grows past its budget and gets silently truncated at read time — losing whichever facts happen to sit at the end, which are the most recently written ones.
 
