@@ -20,6 +20,7 @@
 import { z } from "zod";
 import type { MastraModelConfig } from "@mastra/core/llm";
 import { createSobriAgent } from "./agent.ts";
+import { counter } from "./counter.ts";
 import { computeDayKey } from "./day.ts";
 import {
   CHAT_PROFILE_BUDGET_CHARS,
@@ -142,20 +143,30 @@ export function pendingMemoryWriterCount(): number {
 /**
  * Await in-flight writers under `timeoutMs`. Returns whether every
  * pending writer settled before the deadline (T66.9).
+ * T77.2 — on timeout emit `memory.writer.dropped_on_exit`.
  */
 export async function awaitPendingMemoryWriters(
   timeoutMs: number,
 ): Promise<boolean> {
   if (pendingWriters.size === 0) return true;
+  const atStart = pendingWriters.size;
   const all = Promise.allSettled(pendingWriters).then(() => true);
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    return await Promise.race([
+    const drained = await Promise.race([
       all,
       new Promise<boolean>((resolve) => {
         timer = setTimeout(() => resolve(false), timeoutMs);
       }),
     ]);
+    if (!drained) {
+      counter("memory.writer.dropped_on_exit", {
+        pending_at_start: atStart,
+        pending_at_exit: pendingWriters.size,
+        timeout_ms: timeoutMs,
+      });
+    }
+    return drained;
   } finally {
     clearTimeout(timer);
   }
@@ -663,12 +674,24 @@ function setGenderUnlocked(
   }
 }
 
+/** T77.2 — extract outcome for the writer counter (no prose). */
+type WriterExtractOutcome =
+  | { readonly kind: "ok"; readonly edits: MemoryWriterEdits; readonly retries: number }
+  | { readonly kind: "provider_error"; readonly retries: number }
+  | { readonly kind: "schema_invalid"; readonly retries: number }
+  | {
+      readonly kind: "policy_rejected";
+      readonly retries: number;
+      readonly reason: string;
+    };
+
 async function extractWithRepair(
   writer: MemoryWriter,
   input: MemoryWriterInput,
   log: (line: Record<string, unknown>) => void,
-): Promise<MemoryWriterEdits | null> {
+): Promise<WriterExtractOutcome> {
   let repairError: string | undefined;
+  let retries = 0;
   for (
     let attempt = 0;
     attempt <= MEMORY_WRITER_SCHEMA_REPAIR_ATTEMPTS;
@@ -685,12 +708,13 @@ async function extractWithRepair(
         attempt,
         error: err instanceof Error ? err.message : String(err),
       });
-      return null;
+      return { kind: "provider_error", retries };
     }
 
     const parsed = parseMemoryWriterEdits(raw);
     if (!parsed.ok) {
       repairError = parsed.error;
+      if (attempt < MEMORY_WRITER_SCHEMA_REPAIR_ATTEMPTS) retries += 1;
       log({
         event: "memory.writer.schema_invalid",
         chatId: input.chatId,
@@ -710,28 +734,73 @@ async function extractWithRepair(
         reason: policyReason,
       });
       // Policy violation is not schema-repairable — drop whole payload.
-      return null;
+      return { kind: "policy_rejected", retries, reason: policyReason };
     }
 
-    return parsed.edits;
+    return { kind: "ok", edits: parsed.edits, retries };
   }
   log({
     event: "memory.writer.gave_up",
     chatId: input.chatId,
     source: input.source,
   });
-  return null;
+  return { kind: "schema_invalid", retries };
+}
+
+function writerInputSizeFields(input: MemoryWriterInput): {
+  readonly input_transcript_chars: number;
+  readonly input_member_profile_chars: number;
+  readonly input_chat_profile_chars: number;
+  readonly input_today_notes_chars: number;
+  readonly input_transcript_entries: number;
+} {
+  return {
+    input_transcript_chars: input.transcript.reduce(
+      (sum, e) => sum + e.text.length,
+      0,
+    ),
+    input_member_profile_chars: input.memberProfileBody.length,
+    input_chat_profile_chars: input.chatProfileBody.length,
+    input_today_notes_chars: input.todayNotes.reduce(
+      (sum, n) => sum + n.length,
+      0,
+    ),
+    input_transcript_entries: input.transcript.length,
+  };
+}
+
+function emitWriterCounter(fields: {
+  readonly outcome: string;
+  readonly chatId: string;
+  readonly source: string;
+  readonly latency_ms: number;
+  readonly zero_edit: 0 | 1;
+  readonly retries?: number;
+  readonly member_edits?: number;
+  readonly chat_profile_edit?: 0 | 1;
+  readonly diary_note?: 0 | 1;
+  readonly forget_queries?: number;
+  readonly input_transcript_chars?: number;
+  readonly input_member_profile_chars?: number;
+  readonly input_chat_profile_chars?: number;
+  readonly input_today_notes_chars?: number;
+  readonly input_transcript_entries?: number;
+}): void {
+  counter("memory.writer", fields);
 }
 
 /**
  * Run one writer pass for a closed Session. Safe to call fire-and-forget:
  * failures log and never throw to the caller (T66.4).
+ * T77.2 — emits `memory.writer` counter (outcome, latency, zero-edit, sizes).
  */
 export async function runMemoryWriterPass(
   deps: MemoryWriterPassDeps,
   ctx: MemoryWriterCloseContext,
 ): Promise<void> {
   const log = deps.log ?? defaultLog;
+  const started = Date.now();
+  const base = { chatId: ctx.chatId, source: ctx.source };
   try {
     if (!transcriptHasMemberSpeech(ctx.transcript)) {
       log({
@@ -739,6 +808,12 @@ export async function runMemoryWriterPass(
         chatId: ctx.chatId,
         source: ctx.source,
         reason: "no_member_speech",
+      });
+      emitWriterCounter({
+        ...base,
+        outcome: "skipped_no_member_speech",
+        latency_ms: Date.now() - started,
+        zero_edit: 1,
       });
       return;
     }
@@ -750,14 +825,46 @@ export async function runMemoryWriterPass(
         source: ctx.source,
         reason: "rate_cap",
       });
+      emitWriterCounter({
+        ...base,
+        outcome: "skipped_rate_cap",
+        latency_ms: Date.now() - started,
+        zero_edit: 1,
+      });
       return;
     }
     bumpRateCap(ctx.chatId, nowMs);
 
     const input = buildMemoryWriterInput(deps.store, ctx);
+    const sizes = writerInputSizeFields(input);
     const writer = deps.createWriter(ctx);
-    const edits = await extractWithRepair(writer, input, log);
-    if (edits === null || isEmptyWriterEdits(edits)) {
+    const extracted = await extractWithRepair(writer, input, log);
+    if (extracted.kind !== "ok") {
+      emitWriterCounter({
+        ...base,
+        ...sizes,
+        outcome: extracted.kind,
+        latency_ms: Date.now() - started,
+        zero_edit: 1,
+        retries: extracted.retries,
+      });
+      return;
+    }
+
+    const edits = extracted.edits;
+    if (isEmptyWriterEdits(edits)) {
+      emitWriterCounter({
+        ...base,
+        ...sizes,
+        outcome: "zero_edits",
+        latency_ms: Date.now() - started,
+        zero_edit: 1,
+        retries: extracted.retries,
+        member_edits: 0,
+        chat_profile_edit: 0,
+        diary_note: 0,
+        forget_queries: 0,
+      });
       return;
     }
 
@@ -779,12 +886,30 @@ export async function runMemoryWriterPass(
       diaryNote: edits.diaryNote != null,
       forgetQueries: edits.forgetQueries?.length ?? 0,
     });
+    emitWriterCounter({
+      ...base,
+      ...sizes,
+      outcome: "ok",
+      latency_ms: Date.now() - started,
+      zero_edit: 0,
+      retries: extracted.retries,
+      member_edits: edits.memberEdits.length,
+      chat_profile_edit: edits.chatProfileBody != null ? 1 : 0,
+      diary_note: edits.diaryNote != null ? 1 : 0,
+      forget_queries: edits.forgetQueries?.length ?? 0,
+    });
   } catch (err) {
     log({
       event: "memory.writer.failed",
       chatId: ctx.chatId,
       source: ctx.source,
       error: err instanceof Error ? err.message : String(err),
+    });
+    emitWriterCounter({
+      ...base,
+      outcome: "failed",
+      latency_ms: Date.now() - started,
+      zero_edit: 1,
     });
   }
 }
