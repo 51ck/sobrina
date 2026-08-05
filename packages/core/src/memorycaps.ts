@@ -222,9 +222,11 @@ export function enforceProfileCap(
     labels.length > 0 &&
     checklistMaterialRemoved(previous, body, labels)
   ) {
+    // Compress would erase Checklist material — reject compress only;
+    // keep proposed (newest edit non-negotiable), persist loud if over.
     return {
-      body: previous,
-      overCapPersisted: previous.length > budgetChars,
+      body: proposed,
+      overCapPersisted: proposed.length > budgetChars,
       antiAmnesiaRejected: true,
     };
   }
