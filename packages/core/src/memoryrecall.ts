@@ -8,6 +8,7 @@
  * Documented as crude so Phase 3 can swap it (trigram FTS5 trigger in
  * `.scratch/memory/backlog.md`) without a spec fight. No embeddings.
  */
+import { counter } from "./counter.ts";
 import {
   RECALL_MAX_RESULTS,
   RECALL_RESULT_BUDGET_CHARS,
@@ -283,8 +284,17 @@ export function recallDiary(
     throw new Error("chatId must be non-empty");
   }
 
+  const started = Date.now();
   const queryTokens = tokenizeRecallQuery(query);
   if (queryTokens.length === 0) {
+    // T77.5 — empty rate includes stopword-only / blank queries.
+    counter("memory.recall", {
+      chatId: trimmed,
+      empty: 1,
+      result_count: 0,
+      latency_ms: Date.now() - started,
+      query_token_count: 0,
+    });
     return { notes: [], empty: true };
   }
 
@@ -295,5 +305,14 @@ export function recallDiary(
 
   const ranked = rankNotes(notes, queryTokens);
   const capped = applyCaps(ranked, queryTokens);
-  return { notes: capped, empty: capped.length === 0 };
+  const empty = capped.length === 0;
+  counter("memory.recall", {
+    chatId: trimmed,
+    empty: empty ? 1 : 0,
+    result_count: capped.length,
+    latency_ms: Date.now() - started,
+    query_token_count: queryTokens.length,
+    scanned_notes: notes.length,
+  });
+  return { notes: capped, empty };
 }

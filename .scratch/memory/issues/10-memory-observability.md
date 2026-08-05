@@ -1,6 +1,6 @@
 # T77 — Memory observability
 
-Status: ready-for-agent
+Status: resolved
 
 **Problem:** Every number on this board is provisional and Phase 3 is supposed to tune them ([backlog.md](../backlog.md)) — but nothing measures anything, so tuning would be guesswork. Worse, three of this board's failure modes are **silent by construction** and only a counter can surface them: a Profile persisting over cap (T68), a writer hoarding instead of returning zero edits (T67), and a recall that returns nothing while the conversation moves on (T65). There is no logger in the repo; `inbound.ts:63-73` emits one JSON line via `console.log` and that is the whole of it.
 
@@ -24,9 +24,11 @@ Two of these are alarms rather than gauges. A zero-edit rate below roughly half 
 
 **Tasks:**
 
-- [ ] **T77.1** `counter(name, fields)` helper generalising the existing JSON-line log
-- [ ] **T77.2** Writer counters, including outcome breakdown and zero-edit rate
-- [ ] **T77.3** Cap counters as distributions, including over-cap persists
-- [ ] **T77.4** Injection counters per slice, truncation events, prompt size, cached tokens where available
-- [ ] **T77.5** Recall counters, including empty rate
-- [ ] **T77.6** Tests: counters fire on each path; no memory prose appears in any emitted field
+- [x] **T77.1** `counter(name, fields)` helper generalising the existing JSON-line log
+- [x] **T77.2** Writer counters, including outcome breakdown and zero-edit rate
+- [x] **T77.3** Cap counters as distributions, including over-cap persists
+- [x] **T77.4** Injection counters per slice, truncation events, prompt size, cached tokens where available
+- [x] **T77.5** Recall counters, including empty rate
+- [x] **T77.6** Tests: counters fire on each path; no memory prose appears in any emitted field
+
+**Implementation note:** `packages/core/src/counter.ts` emits `{ counter, ...fields }` JSON lines (same transport as `event:` logs). Writer → `memory.writer` (+ `memory.writer.dropped_on_exit`); caps → `memory.cap` size samples; injection → `memory.injection.slice` / `memory.injection` / optional `memory.injection.usage` cached tokens; recall → `memory.recall`. Never Profile/Diary/query prose in fields. Tests in `memoryobservability.test.ts` + `counter.test.ts`.

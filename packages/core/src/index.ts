@@ -222,6 +222,14 @@ export {
 } from "./memorybudget.ts";
 
 export {
+  counter,
+  setCounterEmitForTests,
+  type CounterEmit,
+  type CounterFields,
+  type CounterFieldValue,
+} from "./counter.ts";
+
+export {
   ANTI_AMNESIA_KEEP_RATIO,
   enforceProfileCap,
   enforceDiaryDayCap,
@@ -337,6 +345,7 @@ export {
   createMessageTurnRunner,
   createProductionAgentFactory,
   buildTurnInstructions,
+  cachedPromptTokensFromUsage,
   reminderDefaultOptions,
   reminderFallbackTurn,
   createReminderTurnRunner,
