@@ -1,6 +1,7 @@
 /**
- * Mastra tool bindings (T24, verbs only). See
+ * Mastra tool bindings (T24, verbs only; T65 recall). See
  * .scratch/core/issues/15-mastra-tool-bindings.md,
+ * .scratch/memory/issues/08-capped-recall-tool.md,
  * architecture.md (Mastra placement; durable verbs vs agent),
  * spec/agent.md (conflict rule).
  *
@@ -10,10 +11,9 @@
  * verb performed but didn't report, via two pre-reads outside the
  * verb's transaction); core T27 moved that reporting into
  * `correctCheckIn` itself, so this tool is back to a thin forward too.
- * `createSobriTools(store)`
- * closes over one open {@link Store} and returns the full register
- * list; MODEL_ID / provider wiring and the Character prompt pack are
- * agent board T50/T51, not here.
+ * `createSobriTools(store, options?)` closes over one open {@link Store}
+ * and returns the register list for this turn; MODEL_ID / provider
+ * wiring and the Character prompt pack are agent board T50/T51, not here.
  *
  * Deliberately **not** exposed as tools: Deadline/Reminder actions
  * (`tick`, `closeDayAtDeadline`) — those are scheduler-driven (core
@@ -21,11 +21,10 @@
  * fire a Deadline would let narrative bypass the ledger's own timing,
  * which is exactly what spec/agent.md's conflict rule rules out.
  *
- * Also deliberately absent (T59, Phase 1 memory stub): any Profile /
- * Diary write, recall, or refactor tool. Phase 1 ships no Profile/Diary
- * tables at all (spec/memory.md, ADR 0003) — Phase 2 (agent T62/T63)
- * adds them here as new tools once the schema exists; there is nothing
- * to stub or no-op today because there is no verb yet to wrap.
+ * Mid-Session memory **writes** stay absent (T66 — writer on Session
+ * close only). T65 adds read-only `recall-diary` for conversational
+ * turns, bound to the turn's chatId so the model cannot aim at another
+ * chat. Reminder / Deadline turns omit it (spec/memory.md).
  */
 import { correctCheckIn } from "./latefix.ts";
 import {
@@ -41,6 +40,7 @@ import {
 } from "./checklist.ts";
 import { daySummaryFacts } from "./daysummary.ts";
 import { resolveCheckInDay } from "./checkinday.ts";
+import { recallDiary } from "./memoryrecall.ts";
 import {
   getOrCreateChat,
   updateSettings,
@@ -50,6 +50,31 @@ import { fullStats } from "./streak.ts";
 import type { Store } from "./store.ts";
 import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
+
+/**
+ * T65.3 — tool description: empty is first-class; never invent a memory.
+ * Russian because the agent prompt language is Russian.
+ */
+export const RECALL_DIARY_TOOL_DESCRIPTION = `
+Найти в Дневнике этого чата короткие датированные заметки по вопросу.
+Вызови, когда участник ссылается на прошлое, которого нет в дайджесте.
+Возвращает не больше пяти коротких окон вокруг совпадения, новее важнее.
+Пустой результат — нормальный исход: честно скажи, что не нашла, и не выдумывай воспоминание.
+Нельзя целиться в другой чат — поиск только здесь.
+`.trim();
+
+export type CreateSobriToolsOptions = {
+  /**
+   * Turn kind — `reminder` / `deadline` omit recall (T65.3).
+   * Default `message`. Inline union avoids a tools↔sessionturn import cycle.
+   */
+  readonly kind?: "message" | "callback" | "reminder" | "deadline";
+  /**
+   * Turn chatId. When set, recall is closed over it (T65.6) — the model
+   * cannot pass a different chat. Production always passes this.
+   */
+  readonly chatId?: string;
+};
 
 const checkInIntentSchema = z.enum(["sober", "slip"]);
 
@@ -217,12 +242,56 @@ function askWithOptionsAndSummaryTools(store: Store) {
   };
 }
 
-/** T24.1 — full tool register list for one open Store. */
-export function createSobriTools(store: Store) {
-  return {
+/** T65.3 — read-only Diary recall, bound to the turn's chat. */
+function recallDiaryTool(store: Store, chatId: string) {
+  return createTool({
+    id: "recall-diary",
+    description: RECALL_DIARY_TOOL_DESCRIPTION,
+    inputSchema: z.object({
+      query: z.string().describe("Что искать в Дневнике (вопрос или тема)."),
+      fromDayKey: z
+        .string()
+        .optional()
+        .describe("Начало периода YYYY-MM-DD, если участник назвал срок."),
+      toDayKey: z
+        .string()
+        .optional()
+        .describe("Конец периода YYYY-MM-DD, если участник назвал срок."),
+    }),
+    execute: async ({ query, fromDayKey, toDayKey }) =>
+      recallDiary(store, chatId, query, {
+        ...(fromDayKey === undefined ? {} : { fromDayKey }),
+        ...(toDayKey === undefined ? {} : { toDayKey }),
+      }),
+  });
+}
+
+/**
+ * T24.1 / T65.3 — tool register list for one open Store.
+ * Pass `chatId` + turn `kind` from the Session turn so recall is scoped
+ * and omitted on Reminder / Deadline wakes.
+ */
+export function createSobriTools(
+  store: Store,
+  options: CreateSobriToolsOptions = {},
+) {
+  const kind = options.kind ?? "message";
+  const base = {
     ...checkInAndChecklistTools(store),
     ...settingsStatsAndDayTools(store),
     ...askWithOptionsAndSummaryTools(store),
+  };
+  const recallOk =
+    kind !== "reminder" &&
+    kind !== "deadline" &&
+    options.chatId !== undefined &&
+    options.chatId.trim() !== "";
+  if (!recallOk) {
+    return base;
+  }
+  return {
+    ...base,
+    recallDiary: recallDiaryTool(store, options.chatId!.trim()),
   };
 }
 
