@@ -1,6 +1,6 @@
 # T69 — Unstub Phase 1 memory + integration
 
-Status: ready-for-agent
+Status: claimed
 
 **Problem:** Agent T59 locked "no memory" as an explicit Phase 1 contract, and locked it well: `memorystub.test.ts` asserts no `profile`/`diary`/`memory` tool is registered **and** pins the exact eleven-tool surface so a Phase 2 addition has to edit the list on purpose; `buildTurnContext` output is asserted to carry no memory trace; `SOBRI_PEER_FOUNDATION` is asserted to still forbid «я сохранила»; and a Session with no `onIdleClose` is asserted to close cleanly. Phase 2 must retire those assertions **deliberately, in one place**, replacing each with its Phase 2 counterpart — not let them fail one by one and get patched away.
 
