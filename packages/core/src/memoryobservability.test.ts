@@ -145,7 +145,7 @@ describe("T77.2 — writer counters", () => {
     expect(outcomes).toContain("skipped_no_member_speech");
   });
 
-  test("schema_invalid and dropped_on_exit counters", async () => {
+  test("schema_invalid, provider_error, and dropped_on_exit counters", async () => {
     const store = await freshStore();
     const { todayKey } = seedSameCalendarChat(store, "chat-bad");
     const lines = captureCounters();
@@ -163,6 +163,29 @@ describe("T77.2 — writer counters", () => {
       lines.some(
         (l) =>
           l.counter === "memory.writer" && l.outcome === "schema_invalid",
+      ),
+    ).toBe(true);
+
+    await runMemoryWriterPass(
+      {
+        store,
+        createWriter: () => ({
+          extract: async () => {
+            throw new Error("provider down");
+          },
+        }),
+      },
+      {
+        chatId: "chat-bad",
+        source: "sess:chat-bad:2",
+        dayKey: todayKey,
+        transcript: [memberLine("m1", "ещё раз")],
+      },
+    );
+    expect(
+      lines.some(
+        (l) =>
+          l.counter === "memory.writer" && l.outcome === "provider_error",
       ),
     ).toBe(true);
 
