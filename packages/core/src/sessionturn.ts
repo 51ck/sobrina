@@ -70,6 +70,12 @@ export type SessionTurnEvent = {
  * `askWithOptions` tool — that needs a real model to verify Mastra's
  * tool-result shape against. {@link runTurn} guarantees the Reminder
  * default regardless (T56.2), so the Reminder path does not depend on it.
+ *
+ * T79 — when that extraction lands, agent-minted option ids must not
+ * write Check-ins. Telegram's button branch already gates on the
+ * registered Reminder message (`ReminderMessageRegistry` + callback
+ * `messageId`); do not widen that path to "any sober/slip id". See
+ * `.scratch/phase1-gaps/issues/04-agent-option-id-collision.md`.
  */
 export type TurnResult = {
   readonly text: string;

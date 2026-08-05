@@ -1,6 +1,6 @@
 # T79 — Agent-built option ids can collide with Reminder Check-in ids
 
-Status: claimed
+Status: resolved
 
 **Problem:** A latent ledger-integrity bug, armed by T72 and fired by the completion of agent T52.4.
 
@@ -22,4 +22,6 @@ This is unreachable **today** only because `createProductionAgentFactory` does n
 
 - [x] **T79.1** Namespace Check-in option ids, or gate the button branch on a registered Reminder message — gated on `ReminderMessageRegistry` + callback `messageId`
 - [x] **T79.2** Test: an agent-built option with a colliding id writes no Check-in
-- [ ] **T79.3** Cross-reference from agent T52.4 so completing it cannot silently arm this
+- [x] **T79.3** Cross-reference from agent T52.4 so completing it cannot silently arm this
+
+**Implementation note:** Chose the registry gate (not id namespacing). `NormalizedInboundEvent` carries callback `messageId`; `createTurnHandler` only calls `handleButtonCheckIn` when that id equals the chat's registered Reminder message. Cross-refs: [T52](../../agent/issues/03-session-turn-loop-tools.md) T52.4 note, `TurnResult` doc in `packages/core/src/sessionturn.ts`.

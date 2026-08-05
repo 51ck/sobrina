@@ -21,15 +21,15 @@ Phase 2's injection ticket caps "the last 20–50 messages" and its writer ticke
 3. **T78** Poll loop head-of-line blocking — a model round-trip in one chat must not stall every other chat
 4. **T79** Agent-built option ids can collide with the Reminder's Check-in ids
 
-T78 and T79 are **T72 fallout**, found reviewing its diff rather than planned up front. T78 is a live regression the moment T72 ships (grammy polls sequentially, and T72 put a model call in that loop). T79 is latent until agent T52.4 lands, and would then let a tapped button write a Check-in nobody intended.
+T78 and T79 are **T72 fallout**, found reviewing its diff rather than planned up front. T78 is a live regression the moment T72 ships (grammy polls sequentially, and T72 put a model call in that loop). T79 is latent until agent T52.4 lands, and would then let a tapped button write a Check-in nobody intended. **All four themes on this board are resolved.**
 
 ## Build order
 
 ```text
-T72 free-text turn wiring
-  → T78 poll loop concurrency    (T72 makes the loop blocking; fix before a live group)
-  → T73 transcript buffer        (T72 gives it something to record)
-  → T79 option id collision      (before agent T52.4 arms it)
+T72 free-text turn wiring          (resolved)
+  → T78 poll loop concurrency      (resolved)
+  → T73 transcript buffer          (resolved)
+  → T79 option id collision        (resolved — registry gate)
   → Phase 2 memory board (T63–T69, T74–T77)
 ```
 
