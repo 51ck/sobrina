@@ -1,13 +1,17 @@
 /**
- * T69.3 — end-to-end memory path over a real store (fake model/writer).
- * See .scratch/memory/issues/11-unstub-integration.md.
+ * T69.3–T69.5 — end-to-end memory paths over a real store (fake
+ * model/writer). See .scratch/memory/issues/11-unstub-integration.md,
+ * ADR 0009, spec/session.md.
  */
 import { afterEach, describe, expect, test } from "bun:test";
 import {
+  appendDiaryNote,
   getChatProfile,
   getMemberProfile,
   readDiaryDay,
   resetChatMemoryLocksForTests,
+  writeChatProfile,
+  writeMemberProfile,
 } from "./memory.ts";
 import {
   awaitPendingMemoryWriters,
@@ -26,6 +30,7 @@ import {
   seedSameCalendarChat,
   useMigratedStore,
 } from "./test-helpers.ts";
+import { buildTurnMemoryInjection } from "./turninjection.ts";
 
 afterEach(() => {
   resetChatMemoryLocksForTests();
@@ -124,5 +129,46 @@ describe("T69.3 — message → reply → idle close → writer → next Session
     expect(instructions).toContain(chatBody);
     expect(instructions).toContain(diaryBody);
     expect(instructions).toContain(todayKey);
+  });
+});
+
+describe("T69.4 — cross-chat Member Profile (ADR 0009)", () => {
+  const { freshStore } = useMigratedStore("memory-cross");
+
+  test("Member Profile from chat A injects in chat B; A Diary/Chat Profile do not", async () => {
+    const store = await freshStore();
+    seedSameCalendarChat(store, "chat-a");
+    seedSameCalendarChat(store, "chat-b");
+    const memberId = "m-cross";
+
+    await writeMemberProfile(
+      store,
+      "chat-a",
+      memberId,
+      "Аня, на ты. Готовится к суду.",
+    );
+    await writeChatProfile(store, "chat-a", "В чате А шутят про баню");
+    await appendDiaryNote(
+      store,
+      "chat-a",
+      "2026-08-04",
+      "в чате А говорили про ремонт",
+    );
+    await writeChatProfile(store, "chat-b", "В чате B коротко");
+
+    const blocksB = buildTurnMemoryInjection({
+      store,
+      chatId: "chat-b",
+      memberId,
+      todayKey: "2026-08-05",
+      kind: "message",
+    });
+    const joined = blocksB.join("\n\n");
+
+    expect(joined).toContain("Аня, на ты. Готовится к суду.");
+    expect(joined).toContain("В чате B коротко");
+    expect(joined).not.toContain("В чате А шутят про баню");
+    expect(joined).not.toContain("ремонт");
+    expect(joined).not.toContain("Дневник");
   });
 });
