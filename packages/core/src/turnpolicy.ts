@@ -38,6 +38,19 @@ export const TOOL_AUTHORITY_POLICY = `
 `.trim();
 
 /**
+ * T74.3 — grammatical gender for members. Unknown must stay unknown:
+ * a guessed Russian ending breaks the continuous-person illusion faster
+ * than an awkward neutral line. See
+ * .scratch/memory/issues/02-member-identity.md, ADR 0009.
+ */
+export const MEMBER_GENDER_POLICY = `
+Род участников:
+- Грамматический род человека берёшь только из ростера / профиля. Не угадывай по имени, нику или Telegram.
+- Род неизвестен — говори без родовых окончаний: нейтральные конструкции («отметил(а)сь», «держал(а)сь», перестрой фразу), а не мужской или женский по умолчанию. Угаданное окончание хуже неловкого.
+- Род известен — согласуй прошедшее время и прилагательные с ним.
+`.trim();
+
+/**
  * T72 — when *not* to speak. See
  * .scratch/phase1-gaps/issues/01-free-text-turn-wiring.md, spec/agent.md,
  * spec/character.md.
@@ -195,14 +208,15 @@ export const DAY_SUMMARY_POLICY = `
 export function buildTurnPolicy(kind: SessionTurnKind): readonly string[] {
   switch (kind) {
     case "reminder":
-      return [TOOL_AUTHORITY_POLICY, REMINDER_VOICE_POLICY];
+      return [TOOL_AUTHORITY_POLICY, MEMBER_GENDER_POLICY, REMINDER_VOICE_POLICY];
     case "deadline":
       // Never the Check-in dialogue rules: the Day just closed, and
       // inviting a record on it would be a write the ledger rejects.
-      return [TOOL_AUTHORITY_POLICY, DAY_SUMMARY_POLICY];
+      return [TOOL_AUTHORITY_POLICY, MEMBER_GENDER_POLICY, DAY_SUMMARY_POLICY];
     default:
       return [
         TOOL_AUTHORITY_POLICY,
+        MEMBER_GENDER_POLICY,
         // Before the dialogue rules, so the ones after it can override:
         // a Check-in intent or a direct question is still answered.
         SILENCE_POLICY,
