@@ -41,3 +41,18 @@ describe("T75.1 — voicing policy on conversational turns", () => {
     expect(instructions).toContain(VOICING_POLICY);
   });
 });
+
+describe("T75.2 — cross-chat disclosure first and absolute", () => {
+  test("cross-chat rule is the first bullet", () => {
+    const bullets = VOICING_POLICY.split("\n").filter((line) =>
+      line.startsWith("- "),
+    );
+    expect(bullets[0]).toContain("где человек сам это открыл");
+    expect(bullets[0]).toContain("другого чата");
+  });
+
+  test("worded as absolute — may not be softened", () => {
+    expect(VOICING_POLICY).toContain("правило абсолютное");
+    expect(VOICING_POLICY).toContain("нельзя смягчить");
+  });
+});
