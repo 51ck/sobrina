@@ -17,8 +17,11 @@ import {
   writeMemberProfile,
 } from "./memory.ts";
 import {
+  CHAT_PROFILE_BUDGET_CHARS,
   DIGEST_BUDGET_CHARS,
   MEMBER_PROFILE_BUDGET_CHARS,
+  ROSTER_PER_MEMBER_BUDGET_CHARS,
+  SESSION_HISTORY_BUDGET_CHARS,
 } from "./memorybudget.ts";
 import type { TranscriptEntry } from "./session.ts";
 import { buildTurnInstructions } from "./sessionturn.ts";
@@ -294,6 +297,66 @@ describe("T64.5 / T64.7 — assembly order, empty omit, golden prompt", () => {
     expect(a).toContain("2026-08-04");
     expect(a).toContain("цель: 90 дней");
     expect(a).not.toContain("НЕ ДОЛЖНО ПОПАСТЬ");
+  });
+});
+
+describe("T64.7 — total budget across slices", () => {
+  const { freshStore } = useMigratedStore("turn-inject-total");
+
+  afterEach(() => {
+    resetChatMemoryLocksForTests();
+  });
+
+  test("injected memory chars stay within the sum of per-slice budgets", async () => {
+    const store = await freshStore();
+    joinChecklist(store, "chat-1", "speaker");
+    joinChecklist(store, "chat-1", "peer");
+    await writeChatProfile(store, "chat-1", "чат ".repeat(20));
+    await writeMemberProfile(store, "chat-1", "speaker", "я ".repeat(40));
+    await touchMemberTelegramIdentity(store, "chat-1", "peer", {
+      displayName: "Аня",
+    });
+    await setMemberGender(store, "chat-1", "peer", "female");
+    for (let i = 1; i <= 5; i++) {
+      await appendDiaryNote(
+        store,
+        "chat-1",
+        `2026-08-0${String(i)}`,
+        `день ${String(i)} `.repeat(30),
+      );
+    }
+    const transcript: TranscriptEntry[] = Array.from({ length: 10 }, (_, i) => ({
+      role: i % 2 === 0 ? ("member" as const) : ("sobri" as const),
+      ...(i % 2 === 0 ? { memberId: "speaker" } : {}),
+      text: `реплика ${String(i)} `.repeat(20),
+      at: i,
+    }));
+
+    const blocks = buildTurnMemoryInjection({
+      store,
+      chatId: "chat-1",
+      memberId: "speaker",
+      todayKey: "2026-08-05",
+      kind: "message",
+      transcript,
+      turnText: "новый ход",
+    });
+    const totalChars = blocks.reduce((n, b) => n + b.length, 0);
+    const ceiling =
+      CHAT_PROFILE_BUDGET_CHARS +
+      MEMBER_PROFILE_BUDGET_CHARS +
+      ROSTER_PER_MEMBER_BUDGET_CHARS +
+      DIGEST_BUDGET_CHARS +
+      SESSION_HISTORY_BUDGET_CHARS +
+      // Headers / separators are small; Profiles may log-over but still
+      // inject in full — allow one Profile overage in the ceiling.
+      MEMBER_PROFILE_BUDGET_CHARS;
+    expect(totalChars).toBeLessThanOrEqual(ceiling);
+    // Digest itself must respect its own budget (Profiles may overshoot).
+    const digest = blocks.find((b) => b.startsWith("Дневник"));
+    if (digest !== undefined) {
+      expect(digest.length).toBeLessThanOrEqual(DIGEST_BUDGET_CHARS + 1);
+    }
   });
 });
 
