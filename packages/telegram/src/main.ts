@@ -42,13 +42,17 @@
  * so a button tap can find the Reminder the scheduler just posted.
  */
 import {
+  awaitPendingMemoryWriters,
+  createMemoryWriterIdleClose,
   createMessageTurnRunner,
+  createProductionMemoryWriterFactory,
   createReminderTurnRunner,
   createSummaryTurnRunner,
   loadAgentModelId,
   loadFoundationConfig,
   migrate,
   openStore,
+  pendingMemoryWriterCount,
   SessionHub,
 } from "@sobri/core";
 import { run, sequentialize } from "@grammyjs/runner";
@@ -114,9 +118,16 @@ export async function main(
   wireSettingsMenu(bot, { store, envAdminIds: telegramConfig.adminIds });
   wireChecklistCommands(bot, { store, envAdminIds: telegramConfig.adminIds });
 
-  const sessionHub = new SessionHub();
-  const reminderRegistry = createReminderMessageRegistry();
   const model = loadAgentModelId(env);
+  // T66 — sole automatic memory write path on Session idle close.
+  // createWriter is injected so tests can swap a fake with no network.
+  const sessionHub = new SessionHub({
+    onIdleClose: createMemoryWriterIdleClose({
+      store,
+      createWriter: createProductionMemoryWriterFactory({ model }),
+    }),
+  });
+  const reminderRegistry = createReminderMessageRegistry();
   const turnRunnerDeps = { store, hub: sessionHub, model };
   wireInboundHandlers(bot, {
     store,
@@ -199,10 +210,9 @@ export async function main(
   // need the runner, and `main()` is imported by tests. See
   // .scratch/phase1-gaps/issues/03-poll-loop-head-of-line-blocking.md.
   //
-  // Phase 2 hook — memory board T66.9 (await pending memory writers on
-  // SIGTERM) extends *this* path: flush the writers inside the raced
-  // block below, so their wait shares the same deadline and the same
-  // exit line.
+  // T66.9 — on SIGTERM: stop inbound (runner.stop), force-close open
+  // Sessions (schedules writers), await pending writers under the same
+  // bounded deadline as the poll drain.
   let shuttingDown = false;
   const shutdown = async (signal: "SIGTERM" | "SIGINT"): Promise<void> => {
     if (shuttingDown) {
@@ -223,14 +233,22 @@ export async function main(
     const inFlightAtSignal = runner.size();
     let timer: ReturnType<typeof setTimeout> | undefined;
     let drained: boolean;
+    let writersDrained = false;
     try {
       drained = await Promise.race([
         // A rejected stop is still a stop: log it as undrained rather
         // than letting it escape into an unhandled rejection.
-        runner.stop().then(
-          () => true,
-          () => false,
-        ),
+        (async () => {
+          const ok = await runner.stop().then(
+            () => true,
+            () => false,
+          );
+          await sessionHub.forceCloseAll();
+          writersDrained = await awaitPendingMemoryWriters(
+            SHUTDOWN_DRAIN_TIMEOUT_MS,
+          );
+          return ok && writersDrained;
+        })(),
         new Promise<boolean>((resolve) => {
           timer = setTimeout(() => {
             resolve(false);
@@ -248,11 +266,13 @@ export async function main(
         event: "telegram.shutdown",
         signal,
         drained,
+        writersDrained,
         deadlineMs: SHUTDOWN_DRAIN_TIMEOUT_MS,
         inFlightAtSignal,
         // Non-zero here with `drained: false` = turns dropped by this
         // deploy.
         inFlightAtExit: runner.size(),
+        pendingWritersAtExit: pendingMemoryWriterCount(),
       }),
     );
     process.exit(0);

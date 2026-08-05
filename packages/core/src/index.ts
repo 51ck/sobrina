@@ -109,12 +109,14 @@ export {
 export {
   SessionHub,
   createCoalescer,
+  sessionSourceId,
   SESSION_IDLE_TIMEOUT_MS,
   SESSION_COALESCE_WINDOW_MS,
   SESSION_TRANSCRIPT_MAX_ENTRIES,
   SESSION_TRANSCRIPT_MAX_CHARS,
   type Session,
   type SessionHubOptions,
+  type SessionCloseMeta,
   type MemoryRefactorHook,
   type TranscriptEntry,
 } from "./session.ts";
@@ -197,6 +199,47 @@ export {
   buildTurnMemoryInjection,
   type TurnMemoryInjectionInput,
 } from "./turninjection.ts";
+
+export { statesLedgerFact } from "./ledgerfact.ts";
+
+export {
+  hasLabelProse,
+  statesSettingsFact,
+  writerPayloadViolatesPolicy,
+  hasFirstPersonSobri,
+  writerPayloadHasFirstPersonSobri,
+} from "./memorypolicy.ts";
+
+export { MEMORY_WRITER_SYSTEM_PROMPT } from "./memorywriterprompt.ts";
+
+export {
+  MEMORY_WRITER_MAX_PASSES_PER_DAY,
+  MEMORY_WRITER_SCHEMA_REPAIR_ATTEMPTS,
+  MEMORY_WRITER_TEMPERATURE,
+  memoryWriterEditsSchema,
+  parseMemoryWriterEdits,
+  rejectWriterEditsIfUnsafe,
+  isEmptyWriterEdits,
+  collectWriterPayloadTexts,
+  transcriptHasMemberSpeech,
+  pickSpeakerMemberId,
+  buildWriterUserPrompt,
+  buildMemoryWriterInput,
+  applyMemoryWriterEdits,
+  runMemoryWriterPass,
+  scheduleMemoryWriterPass,
+  createMemoryWriterIdleClose,
+  createProductionMemoryWriterFactory,
+  awaitPendingMemoryWriters,
+  pendingMemoryWriterCount,
+  resetMemoryWriterStateForTests,
+  type MemoryWriterEdits,
+  type MemoryWriter,
+  type CreateMemoryWriter,
+  type MemoryWriterPassDeps,
+  type MemoryWriterCloseContext,
+  type MemoryWriterInput,
+} from "./memorywriter.ts";
 
 export {
   getMemberIdentity,
