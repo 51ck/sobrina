@@ -48,9 +48,9 @@ Four rules the whole board serves:
 ## Suggested build order
 
 ```text
-phase1-gaps T72, T73          ← blocking, other board
+phase1-gaps T72–T73, T78–T79  ← resolved, other board
 
-T63 schema + store verbs + memory lock
+T63 schema + store verbs + memory lock   ← resolved
   → T74 member identity        (writer must have someone to attach facts to)
   → T64 injection              (needs T73 transcript)
   → T66 writer pass  +  T67 save policy   (ship together — see below)
