@@ -1,9 +1,11 @@
 /**
- * Memory writer pass (T66) + save-policy gate (T67) + caps (T68). See
+ * Memory writer pass (T66) + save-policy gate (T67) + caps (T68) +
+ * forget path (T76). See
  * .scratch/memory/issues/04-memory-writer-pass.md,
  * .scratch/memory/issues/05-save-policy.md,
- * .scratch/memory/issues/07-caps-enforcement.md, ADR 0007, ADR 0008,
- * spec/memory.md (Memory writer).
+ * .scratch/memory/issues/07-caps-enforcement.md,
+ * .scratch/memory/issues/09-forget-path.md, ADR 0007, ADR 0008,
+ * spec/memory.md (Memory writer / Forgetting).
  *
  * Sole automatic write path: Session `onIdleClose`. Uses
  * {@link withChatMemoryLock}, not the Session mutex — `closeIdle`
@@ -12,6 +14,8 @@
  * Cap enforcement (T68): Profile compress-to-fit and per-Day Diary
  * compaction run inside the same write lock. Shares T64 budgets +
  * {@link import("./memorybudget.ts").estimateTokens}.
+ * Forget (T76): `forgetQueries` strip matching Profile/Diary prose via
+ * the T65 matcher — no tombstone of the request is stored.
  */
 import { z } from "zod";
 import type { MastraModelConfig } from "@mastra/core/llm";
@@ -32,6 +36,10 @@ import {
   readDiaryDay,
   withChatMemoryLock,
 } from "./memory.ts";
+import {
+  applyForgetQueriesUnlocked,
+  looksLikeForgetArtifact,
+} from "./memoryforget.ts";
 import {
   writerPayloadHasFirstPersonSobri,
   writerPayloadViolatesPolicy,
@@ -65,6 +73,8 @@ const memberEditSchema = z.object({
  */
 export const memoryWriterEditsSchema = z
   .object({
+    /** T76 — topic queries for targeted removal (T65 matcher). */
+    forgetQueries: z.array(z.string().min(1)).max(8).default([]),
     memberEdits: z.array(memberEditSchema).default([]),
     chatProfileBody: z.string().nullable().optional(),
     diaryNote: z.string().nullable().optional(),
@@ -210,6 +220,12 @@ export function rejectWriterEditsIfUnsafe(
   if (writerPayloadHasFirstPersonSobri(texts)) {
     return "first_person_sobri";
   }
+  // T76.5 — refuse payloads that try to persist a tombstone of the request.
+  for (const text of texts) {
+    if (looksLikeForgetArtifact(text)) {
+      return "forget_artifact";
+    }
+  }
   return null;
 }
 
@@ -220,7 +236,9 @@ export function isEmptyWriterEdits(edits: MemoryWriterEdits): boolean {
       e.addressForm === undefined &&
       e.gender === undefined,
   );
+  const noForget = (edits.forgetQueries?.length ?? 0) === 0;
   return (
+    noForget &&
     noMembers &&
     (edits.chatProfileBody === null || edits.chatProfileBody === undefined) &&
     (edits.diaryNote === null || edits.diaryNote === undefined)
@@ -317,6 +335,8 @@ export async function applyMemoryWriterEdits(
   source: string,
   edits: MemoryWriterEdits,
   log: (line: Record<string, unknown>) => void = defaultLog,
+  /** Speaker whose Member Profile a forget pass should strip (T76.2). */
+  speakerMemberId: string | null = null,
 ): Promise<void> {
   if (isEmptyWriterEdits(edits)) return;
 
@@ -329,6 +349,30 @@ export async function applyMemoryWriterEdits(
     });
 
     const run = store.db.transaction(() => {
+      // T76.2/T76.3 — strip matching material before ordinary edits land.
+      const forgetQueries = edits.forgetQueries ?? [];
+      if (forgetQueries.length > 0) {
+        const forgetMemberId =
+          speakerMemberId ??
+          edits.memberEdits.find((e) => e.memberId)?.memberId ??
+          null;
+        const forgetResult = applyForgetQueriesUnlocked(
+          store,
+          chatId,
+          forgetMemberId,
+          forgetQueries,
+          writeMemberProfileUnlocked,
+          replaceDiaryDayUnlocked,
+          source,
+        );
+        log({
+          event: "memory.forget.applied",
+          chatId,
+          ...forgetResult,
+          queries: forgetQueries.length,
+        });
+      }
+
       for (const edit of edits.memberEdits) {
         if (edit.body !== undefined) {
           const previous = getMemberProfile(store, edit.memberId)?.body ?? null;
@@ -366,7 +410,14 @@ export async function applyMemoryWriterEdits(
         logProfileCap(log, chatId, "chat_profile", chatId, capped);
         writeChatProfileUnlocked(store, chatId, capped.body, source);
       }
-      if (edits.diaryNote !== null && edits.diaryNote !== undefined) {
+      // T76.1 — on a forget pass the prompt forbids diaryNote; still skip
+      // appending when forgetQueries are present so a model slip cannot
+      // re-record the request as today's note.
+      if (
+        forgetQueries.length === 0 &&
+        edits.diaryNote !== null &&
+        edits.diaryNote !== undefined
+      ) {
         appendDiaryNoteUnlocked(
           store,
           chatId,
@@ -717,6 +768,7 @@ export async function runMemoryWriterPass(
       ctx.source,
       edits,
       log,
+      input.speakerMemberId,
     );
     log({
       event: "memory.writer.applied",
@@ -725,6 +777,7 @@ export async function runMemoryWriterPass(
       memberEdits: edits.memberEdits.length,
       chatProfile: edits.chatProfileBody != null,
       diaryNote: edits.diaryNote != null,
+      forgetQueries: edits.forgetQueries?.length ?? 0,
     });
   } catch (err) {
     log({
