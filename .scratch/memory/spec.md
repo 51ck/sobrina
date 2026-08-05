@@ -51,7 +51,7 @@ Four rules the whole board serves:
 phase1-gaps T72–T73, T78–T79  ← resolved, other board
 
 T63 schema + store verbs + memory lock   ← resolved
-  → T74 member identity        (writer must have someone to attach facts to)
+T74 member identity                      ← resolved
   → T64 injection              (needs T73 transcript)
   → T66 writer pass  +  T67 save policy   (ship together — see below)
   → T75 voicing rules
