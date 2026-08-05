@@ -46,6 +46,11 @@ export type NormalizedInboundEvent = {
   readonly userId: number | undefined;
   readonly text: string | null;
   readonly askWithOptions?: AskWithOptionsResult;
+  /**
+   * T79 — Telegram message_id of the message the callback was attached to.
+   * Used to gate Check-in taps to the registered Reminder message only.
+   */
+  readonly messageId?: number;
 };
 
 export type InboundTurnHook = (
@@ -104,12 +109,17 @@ export function wireInboundHandlers(bot: Bot, deps: InboundDeps): void {
     await ctx.answerCallbackQuery().catch(() => {});
 
     const data = ctx.callbackQuery.data;
+    const message = ctx.callbackQuery.message;
     await handleInboundEvent(deps, {
       kind: "callback_query",
       chat: ctx.chat ? { id: ctx.chat.id, type: ctx.chat.type } : undefined,
       userId: ctx.from?.id,
       text: data ?? null,
       askWithOptions: data ? decodeAskWithOptionsCallback(data) : undefined,
+      // T79 — carry the host message id so the button Check-in branch can
+      // require a registered Reminder (ReminderMessageRegistry), not just a
+      // colliding option id an agent-built askWithOptions might reuse.
+      ...(message !== undefined ? { messageId: message.message_id } : {}),
     });
   });
 }

@@ -31,10 +31,12 @@ describe("T36 — createTurnHandler, button Check-in branch", () => {
     const store = await freshStore();
     const sender = fakeSender();
     const runner = fakeTurnRunner({ text: "не должно прозвучать" });
+    const reminderRegistry = createReminderMessageRegistry();
+    reminderRegistry.set(toChatId(-1), 42);
     const handler = createTurnHandler({
       store,
       sender,
-      reminderRegistry: createReminderMessageRegistry(),
+      reminderRegistry,
       runSessionTurn: runner.run,
     });
 
@@ -44,6 +46,8 @@ describe("T36 — createTurnHandler, button Check-in branch", () => {
       userId: 100,
       text: "askopt:sober",
       askWithOptions: { kind: "option", optionId: REMINDER_SOBER_OPTION_ID },
+      // T79 — Check-in taps require the registered Reminder message id.
+      messageId: 42,
     };
     await handler(event);
 
@@ -415,6 +419,7 @@ describe("T42 — createTurnHandler tidies Reminder chrome on a successful Check
       userId: 100,
       text: "askopt:sober",
       askWithOptions: { kind: "option", optionId: REMINDER_SOBER_OPTION_ID },
+      messageId: 999,
     });
 
     expect(editCalls).toHaveLength(1);
@@ -422,7 +427,7 @@ describe("T42 — createTurnHandler tidies Reminder chrome on a successful Check
     expect(editCalls[0]?.[1]).toBe(999);
   });
 
-  test("no stored messageId -> no edit attempted", async () => {
+  test("no stored Reminder messageId -> no Check-in and no edit", async () => {
     const store = await freshStore();
     const editCalls: unknown[][] = [];
     const sender = {
@@ -456,8 +461,11 @@ describe("T42 — createTurnHandler tidies Reminder chrome on a successful Check
       userId: 100,
       text: "askopt:sober",
       askWithOptions: { kind: "option", optionId: REMINDER_SOBER_OPTION_ID },
+      messageId: 999,
     });
 
+    // T79 — without a registered Reminder, sober/slip ids write nothing.
+    expect(isOnChecklist(store, toChatId(-6), toMemberId(100))).toBe(false);
     expect(editCalls).toHaveLength(0);
   });
 });

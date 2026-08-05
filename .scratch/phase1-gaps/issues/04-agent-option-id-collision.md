@@ -1,6 +1,6 @@
 # T79 — Agent-built option ids can collide with Reminder Check-in ids
 
-Status: ready-for-agent
+Status: claimed
 
 **Problem:** A latent ledger-integrity bug, armed by T72 and fired by the completion of agent T52.4.
 
@@ -20,6 +20,6 @@ This is unreachable **today** only because `createProductionAgentFactory` does n
 
 **Tasks:**
 
-- [ ] **T79.1** Namespace Check-in option ids, or gate the button branch on a registered Reminder message
+- [x] **T79.1** Namespace Check-in option ids, or gate the button branch on a registered Reminder message — gated on `ReminderMessageRegistry` + callback `messageId`
 - [ ] **T79.2** Test: an agent-built option with a colliding id writes no Check-in
 - [ ] **T79.3** Cross-reference from agent T52.4 so completing it cannot silently arm this

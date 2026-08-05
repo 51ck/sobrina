@@ -1,9 +1,10 @@
 /**
- * Session turn handler composition (T36/T37/T42/T72). See
+ * Session turn handler composition (T36/T37/T42/T72/T79). See
  * .scratch/telegram/issues/07-button-check-in-core-verbs.md,
  * .scratch/telegram/issues/08-free-text-check-in-handoff.md,
  * .scratch/telegram/issues/13-reminder-chrome-hygiene.md,
- * .scratch/phase1-gaps/issues/01-free-text-turn-wiring.md.
+ * .scratch/phase1-gaps/issues/01-free-text-turn-wiring.md,
+ * .scratch/phase1-gaps/issues/04-agent-option-id-collision.md.
  *
  * Plugs into inbound.ts's injectable `onTurn` hook (T32, built exactly
  * for this): a button Check-in tap calls core verbs directly, replies
@@ -61,8 +62,16 @@ export function createTurnHandler(deps: TurnHandlerDeps): InboundTurnHook {
       event.askWithOptions?.kind === "option"
     ) {
       const intent = optionIdToCheckInIntent(event.askWithOptions.optionId);
-      if (intent !== undefined) {
-        const chat = event.chat;
+      // T79.1 — a sober/slip option id alone is not enough. Agent-built
+      // askWithOptions can reuse those ids; only a tap on the registered
+      // Reminder message may write a Check-in.
+      const chat = event.chat;
+      const reminderMessageId = deps.reminderRegistry.get(toChatId(chat.id));
+      const isRegisteredReminder =
+        event.messageId !== undefined &&
+        reminderMessageId !== undefined &&
+        event.messageId === reminderMessageId;
+      if (intent !== undefined && isRegisteredReminder) {
         const result = handleButtonCheckIn(deps.store, {
           telegramChatId: chat.id,
           telegramUserId: event.userId,
