@@ -337,7 +337,7 @@ describe("T10.5 — grace_tokens migration", () => {
   });
 });
 
-describe("T10.6 — fresh DB ledger schema (no memory tables)", () => {
+describe("T10.6 — fresh DB ledger schema", () => {
   const { freshStore } = useMigratedStore();
 
   const LEDGER_TABLES = [
@@ -364,22 +364,12 @@ describe("T10.6 — fresh DB ledger schema (no memory tables)", () => {
     expect(names).toContain("schema_migrations");
   });
 
-  test("migrate fresh DB → no Profile/Diary memory tables or columns", async () => {
+  test("Phase 1 ledger tables themselves carry no Profile/Diary columns", async () => {
+    // Memory lives in its own tables (T63 / migration 008), not as
+    // columns bolted onto the ledger.
     const store = await freshStore();
-    const tables = store.db
-      .query(
-        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
-      )
-      .all() as Array<{ name: string }>;
-    const names = tables.map((r) => r.name);
-
-    const memoryTables = names.filter((n) =>
-      /profile|diary|memory/i.test(n),
-    );
-    expect(memoryTables).toEqual([]);
-
     const memoryColumns: string[] = [];
-    for (const table of names) {
+    for (const table of LEDGER_TABLES) {
       const cols = store.db
         .query(`PRAGMA table_info(${JSON.stringify(table)})`)
         .all() as Array<{ name: string }>;
@@ -392,3 +382,120 @@ describe("T10.6 — fresh DB ledger schema (no memory tables)", () => {
     expect(memoryColumns).toEqual([]);
   });
 });
+
+describe("T63.1/T63.2/T63.3 — memory schema migration 008", () => {
+  const { freshStore } = useMigratedStore();
+
+  const MEMORY_TABLES = [
+    "member_profiles",
+    "chat_profiles",
+    "diary_notes",
+  ] as const;
+
+  const META_COLUMNS = [
+    "body",
+    "body_chars",
+    "created_at",
+    "updated_at",
+    "revision",
+    "source",
+  ] as const;
+
+  test("migrate fresh DB → Member Profile, Chat Profile, Diary notes tables exist", async () => {
+    const store = await freshStore();
+    const rows = store.db
+      .query(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
+      )
+      .all() as Array<{ name: string }>;
+    const names = rows.map((r) => r.name);
+    for (const table of MEMORY_TABLES) {
+      expect(names).toContain(table);
+    }
+  });
+
+  test("metadata columns present on all three memory tables", async () => {
+    const store = await freshStore();
+    for (const table of MEMORY_TABLES) {
+      const cols = store.db
+        .query(`PRAGMA table_info(${JSON.stringify(table)})`)
+        .all() as Array<{ name: string }>;
+      const colNames = cols.map((c) => c.name);
+      for (const meta of META_COLUMNS) {
+        expect(colNames).toContain(meta);
+      }
+    }
+  });
+
+  test("chat_profiles and diary_notes cascade from chats; day_key is unconstrained", async () => {
+    const store = await freshStore();
+    store.db.query("INSERT INTO chats (id) VALUES (?)").run("chat-mem");
+
+    store.db
+      .query(
+        "INSERT INTO chat_profiles (chat_id, body, body_chars) VALUES (?, ?, ?)",
+      )
+      .run("chat-mem", "tone", 4);
+    // Diary note for a Day that has no `days` row — must succeed.
+    store.db
+      .query(
+        "INSERT INTO diary_notes (chat_id, day_key, seq, body, body_chars) VALUES (?, ?, ?, ?, ?)",
+      )
+      .run("chat-mem", "2099-01-01", 1, "note", 4);
+
+    store.db.query("DELETE FROM chats WHERE id = ?").run("chat-mem");
+    const chatProfile = store.db
+      .query("SELECT 1 AS ok FROM chat_profiles WHERE chat_id = ?")
+      .get("chat-mem");
+    const diary = store.db
+      .query("SELECT 1 AS ok FROM diary_notes WHERE chat_id = ?")
+      .get("chat-mem");
+    expect(chatProfile).toBeNull();
+    expect(diary).toBeNull();
+  });
+
+  test("member_profiles is member-keyed and does not cascade from chats", async () => {
+    const store = await freshStore();
+    store.db.query("INSERT INTO chats (id) VALUES (?)").run("chat-a");
+    store.db
+      .query(
+        "INSERT INTO member_profiles (member_id, body, body_chars) VALUES (?, ?, ?)",
+      )
+      .run("member-x", "Серёга", 6);
+    store.db.query("DELETE FROM chats WHERE id = ?").run("chat-a");
+    const row = store.db
+      .query("SELECT body FROM member_profiles WHERE member_id = ?")
+      .get("member-x") as { body: string } | null;
+    expect(row?.body).toBe("Серёга");
+  });
+
+  test("migrate() run twice is a no-op", async () => {
+    const store = await freshStore();
+    const before = store.db
+      .query("SELECT COUNT(*) AS n FROM schema_migrations")
+      .get() as { n: number };
+    migrate(store);
+    const after = store.db
+      .query("SELECT COUNT(*) AS n FROM schema_migrations")
+      .get() as { n: number };
+    expect(after.n).toBe(before.n);
+  });
+});
+
+describe("T74.1 — member identity columns migration 009", () => {
+  const { freshStore } = useMigratedStore();
+
+  test("member_profiles has display_name, username, address_form, gender", async () => {
+    const store = await freshStore();
+    const cols = store.db
+      .query(`PRAGMA table_info('member_profiles')`)
+      .all() as Array<{ name: string; dflt_value: string | null }>;
+    const byName = Object.fromEntries(cols.map((c) => [c.name, c]));
+    expect(byName.display_name).toBeDefined();
+    expect(byName.username).toBeDefined();
+    expect(byName.address_form).toBeDefined();
+    expect(byName.gender).toBeDefined();
+    expect(byName.gender?.dflt_value).toBe("'unknown'");
+  });
+});
+

@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@grammyjs/runner": "^2.0.3",
     "@sobri/core": "workspace:*",
     "grammy": "^1.45.1"
   }

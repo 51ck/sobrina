@@ -23,8 +23,13 @@
  * invoked here (button Check-in wiring is T36).
  */
 import type { Bot } from "grammy";
-import { SessionHub, type Store, type AskWithOptionsResult } from "@sobri/core";
-import { ensureChat, toChatId } from "./identity.ts";
+import {
+  SessionHub,
+  touchMemberTelegramIdentity,
+  type Store,
+  type AskWithOptionsResult,
+} from "@sobri/core";
+import { ensureChat, toChatId, toMemberId } from "./identity.ts";
 import { decodeAskWithOptionsCallback } from "./askwithoptions.ts";
 
 /** Shared with settings.ts (T38) / checklist.ts (T39) / help.ts (T43) — Phase 1 is group-only everywhere. */
@@ -44,8 +49,20 @@ export type NormalizedInboundEvent = {
   readonly kind: "message" | "callback_query";
   readonly chat: { readonly id: number; readonly type: string } | undefined;
   readonly userId: number | undefined;
+  /**
+   * T74 — Telegram `first_name` when present. Captured into the Member
+   * Profile identity strip; never overwrites a self-stated address form.
+   */
+  readonly firstName?: string;
+  /** T74 — Telegram `@username` without the `@`, when the user has one. */
+  readonly username?: string;
   readonly text: string | null;
   readonly askWithOptions?: AskWithOptionsResult;
+  /**
+   * T79 — Telegram message_id of the message the callback was attached to.
+   * Used to gate Check-in taps to the registered Reminder message only.
+   */
+  readonly messageId?: number;
 };
 
 export type InboundTurnHook = (
@@ -84,8 +101,32 @@ export async function handleInboundEvent(
 
   ensureChat(deps.store, chat.id);
   const coreChatId = toChatId(chat.id);
+  // T74.1 — keep the Telegram display name fresh on every update. Runs
+  // before the turn so the identity strip is available if the turn reads
+  // it; never overwrites a self-stated address form (core verb).
+  if (event.userId !== undefined && event.firstName !== undefined) {
+    await touchMemberTelegramIdentity(
+      deps.store,
+      coreChatId,
+      toMemberId(event.userId),
+      {
+        displayName: event.firstName,
+        username: event.username ?? null,
+      },
+    );
+  }
   deps.sessionHub.getOrStart(coreChatId);
   await deps.sessionHub.runTurn(coreChatId, () => (deps.onTurn ?? logTurn)(event));
+}
+
+/** T74 — Telegram User fields the identity strip cares about. */
+function telegramIdentityFields(
+  from: { first_name?: string; username?: string } | undefined,
+): Pick<NormalizedInboundEvent, "firstName" | "username"> {
+  return {
+    ...(from?.first_name !== undefined ? { firstName: from.first_name } : {}),
+    ...(from?.username !== undefined ? { username: from.username } : {}),
+  };
 }
 
 export function wireInboundHandlers(bot: Bot, deps: InboundDeps): void {
@@ -94,6 +135,7 @@ export function wireInboundHandlers(bot: Bot, deps: InboundDeps): void {
       kind: "message",
       chat: ctx.chat ? { id: ctx.chat.id, type: ctx.chat.type } : undefined,
       userId: ctx.from?.id,
+      ...telegramIdentityFields(ctx.from),
       text: ctx.message.text ?? null,
     }),
   );
@@ -104,12 +146,18 @@ export function wireInboundHandlers(bot: Bot, deps: InboundDeps): void {
     await ctx.answerCallbackQuery().catch(() => {});
 
     const data = ctx.callbackQuery.data;
+    const message = ctx.callbackQuery.message;
     await handleInboundEvent(deps, {
       kind: "callback_query",
       chat: ctx.chat ? { id: ctx.chat.id, type: ctx.chat.type } : undefined,
       userId: ctx.from?.id,
+      ...telegramIdentityFields(ctx.from),
       text: data ?? null,
       askWithOptions: data ? decodeAskWithOptionsCallback(data) : undefined,
+      // T79 — carry the host message id so the button Check-in branch can
+      // require a registered Reminder (ReminderMessageRegistry), not just a
+      // colliding option id an agent-built askWithOptions might reuse.
+      ...(message !== undefined ? { messageId: message.message_id } : {}),
     });
   });
 }

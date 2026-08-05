@@ -111,9 +111,12 @@ export {
   createCoalescer,
   SESSION_IDLE_TIMEOUT_MS,
   SESSION_COALESCE_WINDOW_MS,
+  SESSION_TRANSCRIPT_MAX_ENTRIES,
+  SESSION_TRANSCRIPT_MAX_CHARS,
   type Session,
   type SessionHubOptions,
   type MemoryRefactorHook,
+  type TranscriptEntry,
 } from "./session.ts";
 
 export {
@@ -157,6 +160,37 @@ export {
 export { createSobriTools, type SobriTools } from "./tools.ts";
 
 export {
+  withChatMemoryLock,
+  getMemberProfile,
+  writeMemberProfile,
+  getChatProfile,
+  writeChatProfile,
+  readDiaryDay,
+  appendDiaryNote,
+  replaceDiaryDay,
+  listRecentDiaryDays,
+  readDiaryRange,
+  MemoryRevisionConflictError,
+  type MemoryProfile,
+  type DiaryNote,
+  type DiaryDay,
+  type MemoryWriteOptions,
+} from "./memory.ts";
+
+export {
+  getMemberIdentity,
+  touchMemberTelegramIdentity,
+  setMemberAddressForm,
+  setMemberGender,
+  listChatRoster,
+  formatRosterLine,
+  type MemberGender,
+  type MemberIdentity,
+  type RosterEntry,
+  type TelegramIdentityTouch,
+} from "./memberidentity.ts";
+
+export {
   resolveCheckInDay,
   type ChatDayResolution,
   type DayWriteAccess,
@@ -180,6 +214,7 @@ export {
 
 export {
   TOOL_AUTHORITY_POLICY,
+  MEMBER_GENDER_POLICY,
   DAY_RESOLUTION_POLICY,
   CHECK_IN_POLICY,
   REMINDER_VOICE_POLICY,
@@ -191,6 +226,8 @@ export {
 
 export {
   runTurn,
+  runTurnHeld,
+  createMessageTurnRunner,
   createProductionAgentFactory,
   buildTurnInstructions,
   reminderDefaultOptions,
@@ -203,6 +240,8 @@ export {
   REMINDER_FALLBACK_TEXT,
   type ReminderWake,
   type ReminderTurnRunnerDeps,
+  type MessageTurnEvent,
+  type MessageTurnRunnerDeps,
   type SessionTurnKind,
   type SessionTurnEvent,
   type TurnResult,

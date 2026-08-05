@@ -4,9 +4,15 @@
  *
  * Core verbs take opaque `chatId` / `memberId` strings; Telegram gives
  * numeric chat and user ids. Mapping is a stable, deterministic string
- * format — no lookup table needed, and no cross-chat leakage since
- * Telegram chat ids and user ids are namespaced separately here even
- * though both are just numbers on the Telegram side.
+ * format — no lookup table needed. Chat ids and user ids are namespaced
+ * separately here (`tg:chat:` / `tg:user:`) even though both are just
+ * numbers on the Telegram side, so a chat id can never be mistaken for a
+ * member id.
+ *
+ * Namespacing is not a privacy boundary for member facts: the Member
+ * Profile is member-keyed and deliberately crosses chats ([ADR 0009](../../../docs/adr/0009-member-profile-crosses-chats.md)).
+ * A name or gender learned in one group is known in the next. Chat-scoped
+ * stores (Chat Profile, Diary, Checklist) stay chat-scoped.
  *
  * Format (documented, not just implied): `tg:chat:<telegramChatId>` /
  * `tg:user:<telegramUserId>`.

@@ -1,5 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { SessionHub } from "@sobri/core";
+import {
+  SessionHub,
+  createMessageTurnRunner,
+  getMemberIdentity,
+  setMemberAddressForm,
+  type SessionTurnAgent,
+  type TurnResult,
+} from "@sobri/core";
 import { handleInboundEvent, type NormalizedInboundEvent } from "./inbound.ts";
 import { useMigratedStore } from "./test-helpers.ts";
 
@@ -7,12 +14,14 @@ function messageEvent(
   chatId: number,
   text: string,
   chatType = "group",
+  extras: Partial<NormalizedInboundEvent> = {},
 ): NormalizedInboundEvent {
   return {
     kind: "message",
     chat: { id: chatId, type: chatType },
     userId: 1,
     text,
+    ...extras,
   };
 }
 
@@ -203,5 +212,166 @@ describe("T32.4 — two chats independent, same chat serializes", () => {
     releaseChatA();
     await Promise.all([pA, pB]);
     expect(order).toEqual(["start-A", "start-B", "end-B", "end-A"]);
+  });
+});
+
+/**
+ * T72 — a turn hook that runs a core Session turn must complete, not
+ * deadlock. See .scratch/phase1-gaps/issues/01-free-text-turn-wiring.md.
+ *
+ * Why this can deadlock: `handleInboundEvent` runs `onTurn` *inside*
+ * `sessionHub.runTurn(coreChatId, ...)` (inbound.ts:88), and
+ * `SessionHub.runTurn` (core session.ts:83-95) chains on `entry.queue`
+ * and immediately sets `entry.queue` to its own completion promise. So a
+ * **nested** `sessionHub.runTurn` for the same chat waits on a promise
+ * that only settles once the outer call returns — while the outer call is
+ * awaiting the inner one. Permanent hang, one per chat, on the first
+ * message. That is exactly why core split the turn body in T72:
+ * `createMessageTurnRunner` calls `runTurnHeld` (no lock), never
+ * `runTurn` (locks). Do not "simplify" it back.
+ *
+ * The hook drives the **real** `createMessageTurnRunner`, not a
+ * hand-rolled call to `runTurnHeld`: the point is to guard the production
+ * wiring, so that swapping the runner's internals back to the locking
+ * `runTurn` fails here. Its `createAgent` seam (T52.5's pattern) stands in
+ * for the live model.
+ */
+describe("T72 — Session turn inside the inbound turn hook does not deadlock", () => {
+  const { freshStore } = useMigratedStore("inbound-t72");
+
+  /**
+   * A bare `await` on a deadlocked turn would hang CI forever instead of
+   * failing it; racing a rejecting timer turns the regression into a red
+   * test. That distinction is the whole point of this suite.
+   */
+  function withDeadline<T>(work: Promise<T>, ms = 1000): Promise<T> {
+    let timer!: ReturnType<typeof setTimeout>;
+    const expired = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(
+        () => reject(new Error(`turn did not settle within ${ms}ms (deadlock)`)),
+        ms,
+      );
+    });
+    return Promise.race([work, expired]).finally(() => clearTimeout(timer));
+  }
+
+  /** No live model: the fake stands in for `createProductionAgentFactory`'s agent. */
+  const fakeAgent = (text: string) => (): SessionTurnAgent => ({
+    async generate() {
+      return { text };
+    },
+  });
+
+  test("turn hook running a core turn resolves instead of hanging", async () => {
+    const store = await freshStore();
+    const sessionHub = new SessionHub();
+    const results: TurnResult[] = [];
+
+    await withDeadline(
+      handleInboundEvent(
+        {
+          store,
+          sessionHub,
+          onTurn: async (event) => {
+            const runSessionTurn = createMessageTurnRunner({
+              store,
+              model: "test/fake",
+              createAgent: fakeAgent("ok"),
+            });
+            results.push(
+              await runSessionTurn({
+                chatId: "tg:chat:-100721",
+                text: event.text ?? "",
+              }),
+            );
+          },
+        },
+        messageEvent(-100721, "привет"),
+      ),
+    );
+
+    expect(results).toEqual([{ text: "ok" }]);
+  });
+
+  test("two back-to-back messages for one chat both complete, in order", async () => {
+    const store = await freshStore();
+    const sessionHub = new SessionHub();
+    const order: string[] = [];
+
+    const deps = {
+      store,
+      sessionHub,
+      onTurn: async (event: NormalizedInboundEvent) => {
+        const runSessionTurn = createMessageTurnRunner({
+          store,
+          model: "test/fake",
+          createAgent: fakeAgent(event.text ?? ""),
+        });
+        const result = await runSessionTurn({
+          chatId: "tg:chat:-100722",
+          text: event.text ?? "",
+        });
+        order.push(result.text);
+      },
+    };
+
+    await withDeadline(
+      Promise.all([
+        handleInboundEvent(deps, messageEvent(-100722, "first")),
+        handleInboundEvent(deps, messageEvent(-100722, "second")),
+      ]),
+    );
+
+    expect(order).toEqual(["first", "second"]);
+  });
+});
+
+describe("T74.1 — inbound captures Telegram display name", () => {
+  const { freshStore } = useMigratedStore("inbound-identity");
+
+  test("a name arrives from a plain message", async () => {
+    const store = await freshStore();
+    const sessionHub = new SessionHub();
+    await handleInboundEvent(
+      { store, sessionHub },
+      messageEvent(-100741, "привет", "group", {
+        userId: 42,
+        firstName: "Сергей",
+        username: "sergey",
+      }),
+    );
+
+    const identity = getMemberIdentity(store, "tg:user:42");
+    expect(identity?.displayName).toBe("Сергей");
+    expect(identity?.username).toBe("sergey");
+    expect(identity?.name).toBe("Сергей");
+    expect(identity?.gender).toBe("unknown");
+  });
+
+  test("Telegram name refresh never overwrites a self-stated address form", async () => {
+    const store = await freshStore();
+    const sessionHub = new SessionHub();
+    await handleInboundEvent(
+      { store, sessionHub },
+      messageEvent(-100742, "hi", "group", {
+        userId: 7,
+        firstName: "Сергей",
+      }),
+    );
+    await setMemberAddressForm(store, "tg:chat:-100742", "tg:user:7", "Серёга");
+    await handleInboundEvent(
+      { store, sessionHub },
+      messageEvent(-100742, "again", "group", {
+        userId: 7,
+        firstName: "Sergey",
+        username: "new_handle",
+      }),
+    );
+
+    const identity = getMemberIdentity(store, "tg:user:7");
+    expect(identity?.displayName).toBe("Sergey");
+    expect(identity?.username).toBe("new_handle");
+    expect(identity?.addressForm).toBe("Серёга");
+    expect(identity?.name).toBe("Серёга");
   });
 });

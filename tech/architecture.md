@@ -116,7 +116,7 @@ Conceptual capability → mechanism map (build detail on later boards):
 | Close Day | Scheduler Deadline → auto-slip verbs → Day Summary |
 | Ask with options | Core verb + Telegram button chrome |
 | Answer progress / full stats | Stats read verbs → agent narrates |
-| Recall / update memory | Memory verbs + injection policy ([ADR 0003](../docs/adr/0003-memory-markdown-and-injection.md)) |
+| Recall / update memory | Memory verbs + injection policy ([ADR 0003](../docs/adr/0003-memory-markdown-and-injection.md)); capped recall + writer pass on Session close ([ADR 0007](../docs/adr/0007-dated-diary-capped-recall-memory-writer.md)) |
 | Checklist / settings | Durable verbs; `/settings` via adapter |
 
 ## Scheduler (Reminder / Deadline)
@@ -137,10 +137,10 @@ Implementation note for later boards: timer loop vs external cron is an eng choi
 | Connection + migrations | `@sobri/core` | Single writer process assumed in Phase 1 |
 | Chat settings (Reminder, Deadline, TZ, N) | Core | Admin-facing via telegram `/settings` |
 | Checklist, Days, Check-ins, Grace Token state | Core | Fairness ledger |
-| Chat Profile + Diary | Core | Markdown strings ([ADR 0003](../docs/adr/0003-memory-markdown-and-injection.md)) |
+| Member Profile + Chat Profile + Diary | Core | Markdown: one Profile per **member** (crosses chats), one per chat, one Diary entry per Day key built from appended notes ([ADR 0003](../docs/adr/0003-memory-markdown-and-injection.md), [ADR 0007](../docs/adr/0007-dated-diary-capped-recall-memory-writer.md), [ADR 0008](../docs/adr/0008-diary-append-notes-compact-on-cap.md), [ADR 0009](../docs/adr/0009-member-profile-crosses-chats.md)) |
 | Telegram transport ids | Telegram adapter (+ thin core mapping as needed) | Bridge only |
 
-Profile/Diary **implementation** is Phase 2 ([spec/roadmap.md](../spec/roadmap.md)); core owns placement when that board lands — foundation/core MVP does not ship memory tables.
+Profile/Diary **implementation** is Phase 2 ([spec/roadmap.md](../spec/roadmap.md)) on the memory board ([`.scratch/memory/`](../.scratch/memory/spec.md), T63–T69 + T74–T77), blocked on the Phase 1 gaps board ([`.scratch/phase1-gaps/`](../.scratch/phase1-gaps/spec.md), T72–T73); core owns placement — foundation/core MVP does not ship memory tables.
 
 **Clean slate.** No sushkobot V1 DB import ([spec/roadmap.md](../spec/roadmap.md)).
 

@@ -11,7 +11,7 @@ One in-flight conversation runtime **per chat**:
 - Each event resets an **idle timeout** (~5–10 minutes quiet; exact number in tech)
 - Turns are **serialized** (mutex per chat) — no overlapping generates
 - Optional short coalesce (1–2s) only for button/edit spam — not for delaying answers
-- Idle fire → close Session → memory refactor hook → drop ephemeral history
+- Idle fire → close Session → **Memory writer** hook → drop ephemeral history
 
 ## What it is not
 
@@ -21,9 +21,11 @@ One in-flight conversation runtime **per chat**:
 
 ## Memory timing
 
-- Important Profile/Diary writes **during** the Session via verbs
-- Idle close triggers **refactor**, not sole persistence
-- Process restart loses RAM Session; durable Profile, Diary, Days, Check-ins survive
+- **Sole automatic persistence** is the Memory writer on Session close ([memory.md](memory.md), [ADR 0007](../docs/adr/0007-dated-diary-capped-recall-memory-writer.md)) — Member/Chat Profile edits and an appended note on today’s Diary entry ([ADR 0008](../docs/adr/0008-diary-append-notes-compact-on-cap.md))
+- Mid-Session there are **no** memory write tools; corrections, “remember this” and “forget this” live in Session context and are picked up at close
+- Recall of this chat’s older Diary may run mid-Session (read only)
+- The writer is skipped when the Session held no member speech
+- Process restart loses RAM Session; durable Profiles, Diary, Days, Check-ins survive
 
 ## Scheduler
 

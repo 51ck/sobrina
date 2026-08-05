@@ -20,7 +20,7 @@
  * Character instructions (T61) + core T24 tools, ready for a channel
  * adapter's boot entry to use.
  */
-import type { SessionHub } from "./session.ts";
+import type { SessionHub, TranscriptEntry } from "./session.ts";
 import type { Store } from "./store.ts";
 import { computeDayKey } from "./day.ts";
 import { getOrCreateChat } from "./settings.ts";
@@ -70,6 +70,12 @@ export type SessionTurnEvent = {
  * `askWithOptions` tool — that needs a real model to verify Mastra's
  * tool-result shape against. {@link runTurn} guarantees the Reminder
  * default regardless (T56.2), so the Reminder path does not depend on it.
+ *
+ * T79 — when that extraction lands, agent-minted option ids must not
+ * write Check-ins. Telegram's button branch already gates on the
+ * registered Reminder message (`ReminderMessageRegistry` + callback
+ * `messageId`); do not widen that path to "any sober/slip id". See
+ * `.scratch/phase1-gaps/issues/04-agent-option-id-collision.md`.
  */
 export type TurnResult = {
   readonly text: string;
@@ -81,9 +87,30 @@ export type SessionTurnAgent = {
   generate(text: string): Promise<TurnResult>;
 };
 
+/**
+ * T73.2 — the one capability a turn body needs to fill the Session
+ * transcript buffer. See
+ * .scratch/phase1-gaps/issues/02-session-transcript-buffer.md.
+ *
+ * Narrow on purpose: {@link SessionHub} satisfies it structurally, so the
+ * lock-free {@link runTurnHeld} can record without being handed a hub it
+ * must not call `runTurn` on (the absence of a hub there is the
+ * type-level signal that it does not lock, T72).
+ */
+export type TranscriptRecorder = {
+  appendTranscript(chatId: string, entry: TranscriptEntry): void;
+};
+
 export type RunTurnDeps = {
   readonly hub: SessionHub;
   readonly createAgent: (event: SessionTurnEvent) => SessionTurnAgent;
+  /**
+   * T73.2 — where this turn's lines are recorded. Optional: a caller that
+   * does not care about transcripts behaves exactly as before. `hub`
+   * already satisfies the shape, but it is passed explicitly so a caller
+   * can record somewhere else.
+   */
+  readonly recorder?: TranscriptRecorder;
 };
 
 /**
@@ -98,14 +125,45 @@ export type RunTurnDeps = {
  * supplied none, the core default labels are attached, so a Reminder can
  * never reach the chat as a question with no way to answer it.
  */
-export async function runTurn(
+export function runTurn(
   deps: RunTurnDeps,
   event: SessionTurnEvent,
 ): Promise<TurnResult> {
-  const result = await deps.hub.runTurn(event.chatId, () => {
-    const agent = deps.createAgent(event);
-    return agent.generate(event.text);
-  });
+  return deps.hub.runTurn(event.chatId, () =>
+    runTurnHeld(deps.createAgent, event, deps.recorder),
+  );
+}
+
+/**
+ * T72 — the turn body itself, with **no** hub and **no** lock: the caller
+ * is responsible for holding this chat's mutex before calling it. See
+ * .scratch/phase1-gaps/issues/01-free-text-turn-wiring.md.
+ *
+ * This exists because the Telegram inbound path already holds the
+ * per-chat mutex (`packages/telegram/src/inbound.ts:88` wraps the turn in
+ * `sessionHub.runTurn`), and a nested {@link SessionHub.runTurn} for the
+ * same chat deadlocks — the outer call has already set the chat's queue
+ * to its own completion, so the inner call waits on a promise that only
+ * settles after it returns. A caller that does *not* already hold the
+ * lock must use {@link runTurn} instead.
+ *
+ * T73.2 — this body, not {@link runTurn}, is where the Session transcript
+ * is written: since T72 member messages reach the model through
+ * {@link createMessageTurnRunner} → here, never through `runTurn`, so
+ * recording one level up would capture only the two scheduler wakes and
+ * miss every line a person actually said. `recorder` is optional and its
+ * absence changes nothing. See
+ * .scratch/phase1-gaps/issues/02-session-transcript-buffer.md.
+ */
+export async function runTurnHeld(
+  createAgent: (event: SessionTurnEvent) => SessionTurnAgent,
+  event: SessionTurnEvent,
+  recorder?: TranscriptRecorder,
+): Promise<TurnResult> {
+  recordInbound(recorder, event);
+  const agent = createAgent(event);
+  const result = await agent.generate(event.text);
+  recordReply(recorder, event, result.text);
 
   if (result.askWithOptions !== undefined) {
     // Re-validate through core T22 rather than trusting the shape: an
@@ -125,6 +183,53 @@ export async function runTurn(
     return result;
   }
   return { ...result, askWithOptions: reminderDefaultOptions() };
+}
+
+/**
+ * T73.2 — record the line that woke this turn.
+ *
+ * Only member-driven kinds are recorded. A `reminder` / `deadline` wake's
+ * "input" is core's own instruction string
+ * ({@link buildReminderTurnInput} / {@link buildSummaryTurnInput}) — nobody
+ * said it, and the memory writer that consumes this window (Phase 2) would
+ * read it as a member telling Sobri to write a Reminder. The wake is not
+ * lost from the transcript: the Reminder / Summary text Sobri actually
+ * posts is recorded as Sobri's own line, so the wake and the answers to
+ * it still read as one conversation (T73.4).
+ */
+function recordInbound(
+  recorder: TranscriptRecorder | undefined,
+  event: SessionTurnEvent,
+): void {
+  if (!recorder) return;
+  if (event.kind !== "message" && event.kind !== "callback") return;
+  recorder.appendTranscript(event.chatId, {
+    role: "member",
+    ...(event.memberId === undefined ? {} : { memberId: event.memberId }),
+    text: event.text,
+    at: Date.now(),
+  });
+}
+
+/**
+ * T73.2 — record Sobri's reply, unless the turn produced no text: a blank
+ * reply is the "stay quiet" signal (T72's silence policy), and an empty
+ * line in the window would tell the memory writer Sobri spoke when Sobri
+ * chose not to. Faces come in both genders, so the prose here stays
+ * neutral — same rule the writer's own output follows.
+ */
+function recordReply(
+  recorder: TranscriptRecorder | undefined,
+  event: SessionTurnEvent,
+  text: string,
+): void {
+  if (!recorder) return;
+  if (text.trim() === "") return;
+  recorder.appendTranscript(event.chatId, {
+    role: "sobri",
+    text,
+    at: Date.now(),
+  });
 }
 
 /** T56.2 — the Reminder's default closed choice: Красавчик / Оступился, validated through core T22. */
@@ -193,7 +298,9 @@ export function createSummaryTurnRunner(
   const createAgent = createProductionAgentFactory(deps);
   return (wake) =>
     runTurn(
-      { hub: deps.hub, createAgent },
+      // T73.2 — the hub doubles as the recorder so the Summary lands in
+      // the same window as the replies to it.
+      { hub: deps.hub, createAgent, recorder: deps.hub },
       {
         kind: "deadline",
         chatId: wake.chatId,
@@ -215,12 +322,79 @@ export function createReminderTurnRunner(
   const createAgent = createProductionAgentFactory(deps);
   return (wake) =>
     runTurn(
-      { hub: deps.hub, createAgent },
+      // T73.2 — same buffer as the member turns that answer this Reminder
+      // (T73.4), so the exchange reads as one conversation.
+      { hub: deps.hub, createAgent, recorder: deps.hub },
       {
         kind: "reminder",
         chatId: wake.chatId,
         text: buildReminderTurnInput(wake.dayKey),
       },
+    );
+}
+
+/**
+ * T72 — the turn input for a member-driven turn: whatever was actually
+ * said (or the label behind a tapped button), passed through as-is. See
+ * .scratch/phase1-gaps/issues/01-free-text-turn-wiring.md.
+ */
+/**
+ * T72 — deps for {@link createMessageTurnRunner}. `createAgent` is the
+ * same test seam {@link RunTurnDeps} carries and for the same reason
+ * (T52.5): without it, the only way to exercise this runner is a live
+ * model, so the lock-free wiring it exists to guarantee cannot be
+ * regression-tested. Production omits it and gets
+ * {@link createProductionAgentFactory}.
+ */
+export type MessageTurnRunnerDeps = ProductionAgentFactoryDeps & {
+  readonly createAgent?: (event: SessionTurnEvent) => SessionTurnAgent;
+  /**
+   * T73.2 — where this runner's lines are recorded. Still **not** a `hub`
+   * in disguise: {@link TranscriptRecorder} carries no `runTurn`, so
+   * accepting one cannot reintroduce the nested-lock deadlock T72 removed.
+   * Optional; absent means nothing is recorded.
+   */
+  readonly recorder?: TranscriptRecorder;
+};
+
+export type MessageTurnEvent = {
+  readonly chatId: string;
+  readonly memberId?: string;
+  readonly text: string;
+  /**
+   * Always "message", and optional because that is the default. Button
+   * taps do not run a model turn — the adapter answers them from core
+   * verbs directly — so there is no callback kind here.
+   */
+  readonly kind?: Extract<SessionTurnKind, "message">;
+};
+
+/**
+ * T72 — the free-text / button Session turn, ready for a channel
+ * adapter's inbound path to call. Core owns the whole turn (which agent,
+ * which policy, what comes back); the adapter is left with "post this".
+ *
+ * Unlike {@link ReminderTurnRunnerDeps}, these deps carry **no** `hub` —
+ * that absence is the type-level signal that this runner does not lock.
+ * It calls {@link runTurnHeld}, so its caller (the inbound path, which is
+ * already inside `sessionHub.runTurn` for this chat) keeps holding the
+ * mutex; re-entering the hub here would deadlock. See
+ * .scratch/phase1-gaps/issues/01-free-text-turn-wiring.md.
+ */
+export function createMessageTurnRunner(
+  deps: MessageTurnRunnerDeps,
+): (event: MessageTurnEvent) => Promise<TurnResult> {
+  const createAgent = deps.createAgent ?? createProductionAgentFactory(deps);
+  return (event) =>
+    runTurnHeld(
+      createAgent,
+      {
+        kind: event.kind ?? "message",
+        chatId: event.chatId,
+        ...(event.memberId === undefined ? {} : { memberId: event.memberId }),
+        text: event.text,
+      },
+      deps.recorder,
     );
 }
 

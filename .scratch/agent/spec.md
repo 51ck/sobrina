@@ -2,7 +2,7 @@
 
 Phase 1 Sobri person: Mastra agent, prompts, Session turns, tool-backed narration. Spec: [agent.md](../../spec/agent.md), [character.md](../../spec/character.md), [stats.md](../../spec/stats.md), [session.md](../../spec/session.md), [memory.md](../../spec/memory.md) (Phase 2 depth). Arch: [architecture.md](../../tech/architecture.md) (Mastra in `@sobri/core`; durable verbs vs agent). Glossary: [`CONTEXT.md`](../../CONTEXT.md).
 
-Legacy IDs **T50–T62**.
+Legacy IDs **T50–T62** (T62 `wontfix` — no Diary Character mark).
 
 ## Why
 
@@ -22,7 +22,7 @@ Core exposes durable verbs + T24 tool bindings; telegram delivers I/O. Phase 1 s
 10. Phase 1 memory stub — no Profile/Diary tables; empty/no-op injection
 11. Integration smoke — Session + tools + outbound handoff
 12. Face prompt pack — active Character + other faces as same-instance blurbs (T61) (resolved)
-13. Diary Character mark — Phase 2; silent append on set/change (T62)
+13. Diary Character mark — **`wontfix`** (T62); face is settings, not Diary prose
 
 ## Suggested build order
 
@@ -41,14 +41,15 @@ core T20, T24, T19, T14, T17, T18, T22, T23 (gates — see ../core/spec.md)
   → T58 progress / full stats
   → T59 Phase 1 memory stub
   → T60 integration smoke
-  → T62 Diary Character mark (Phase 2; after Diary)
+  (T62 Diary Character mark — wontfix)
 ```
 
 ## Non-goals
 
 - Grammy / Telegram I/O inside agent modules
 - Reimplementing Grace Token, Streak walk, or Deadline auto-slip in the LLM
-- Profile / Diary persistence, injection budgets, recall/refactor quality (Phase 2) — except T62 when Diary exists
+- Profile / Diary persistence, injection budgets, recall/refactor quality — Phase 2, owned by the memory board T63–T69, T74–T77 ([memory spec.md](../memory/spec.md))
+- Diary Character marks on face set/change (T62 `wontfix`)
 - Character SPEC / package rename (character board, resolved)
 - Telegram Character picker / admin title (telegram T44)
 - Leading with Antistreak in Reminder, Summary, or unsolicited greetings
@@ -61,6 +62,7 @@ core T20, T24, T19, T14, T17, T18, T22, T23 (gates — see ../core/spec.md)
 
 - Architecture: [architecture.md](../../tech/architecture.md)
 - Core: [core spec.md](../core/spec.md) (esp. T19, T22–T25)
+- Memory (Phase 2): [memory spec.md](../memory/spec.md) (T63–T69, T74–T77)
 - Telegram: [telegram spec.md](../telegram/spec.md) (T32, T35, T37, T40, T44)
 - Character: [character spec.md](../character/spec.md)
 - Spec: [agent.md](../../spec/agent.md), [character.md](../../spec/character.md), [stats.md](../../spec/stats.md), [session.md](../../spec/session.md), [memory.md](../../spec/memory.md)

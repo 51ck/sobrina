@@ -19,8 +19,10 @@ import {
   CHECK_IN_POLICY,
   DAY_RESOLUTION_POLICY,
   DAY_SUMMARY_POLICY,
+  MEMBER_GENDER_POLICY,
   PROGRESS_POLICY,
   REMINDER_VOICE_POLICY,
+  SILENCE_POLICY,
   TOOL_AUTHORITY_POLICY,
   buildTurnPolicy,
 } from "./turnpolicy.ts";
@@ -141,13 +143,20 @@ describe("T56.3 — policy set per turn kind", () => {
   test("a reminder turn swaps Check-in dialogue rules for Reminder voice", () => {
     expect(buildTurnPolicy("reminder")).toEqual([
       TOOL_AUTHORITY_POLICY,
+      MEMBER_GENDER_POLICY,
       REMINDER_VOICE_POLICY,
     ]);
   });
 
+  // T72 added SILENCE_POLICY here: the inbound path wakes a turn on every
+  // group message, so a conversational turn has to be told that saying
+  // nothing is an option. A scheduler turn never gets it — see below.
+  // T74.3 — MEMBER_GENDER_POLICY sits with the conflict rule on every kind.
   test("a conversational turn keeps Day resolution + Check-in + Progress, without Reminder voice", () => {
     expect(buildTurnPolicy("message")).toEqual([
       TOOL_AUTHORITY_POLICY,
+      MEMBER_GENDER_POLICY,
+      SILENCE_POLICY,
       DAY_RESOLUTION_POLICY,
       CHECK_IN_POLICY,
       PROGRESS_POLICY,
@@ -157,6 +166,7 @@ describe("T56.3 — policy set per turn kind", () => {
   test("a deadline turn gets Day Summary rules, never the Check-in ones", () => {
     expect(buildTurnPolicy("deadline")).toEqual([
       TOOL_AUTHORITY_POLICY,
+      MEMBER_GENDER_POLICY,
       DAY_SUMMARY_POLICY,
     ]);
   });
