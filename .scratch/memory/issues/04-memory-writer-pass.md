@@ -1,6 +1,6 @@
 # T66 — Memory writer pass
 
-Status: ready-for-agent
+Status: claimed
 
 **Problem:** If the replying persona also does extraction, it saves too much, saves its own guesses, and pays for the analysis before the human gets an answer. Extraction runs as a **separate pass** — own prompt, structured output, low temperature — after the reply, on Session close ([ADR 0007](../../../docs/adr/0007-dated-diary-capped-recall-memory-writer.md)). This is the **sole** automatic write path ([session.md](../../../spec/session.md)).
 

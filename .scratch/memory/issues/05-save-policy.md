@@ -1,6 +1,6 @@
 # T67 — Save policy (keep / never lists)
 
-Status: ready-for-agent
+Status: claimed
 
 **Problem:** Without an explicit policy the writer hoards: verbatim emotional messages, its own inferred "patterns" about a person, third-party gossip, medical readings. [memory.md](../../../spec/memory.md) now names both lists across two documents — person facts to the Member Profile, group facts to the Chat Profile — and they need to be enforced, not just documented.
 
