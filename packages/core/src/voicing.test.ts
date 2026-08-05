@@ -56,3 +56,17 @@ describe("T75.2 — cross-chat disclosure first and absolute", () => {
     expect(VOICING_POLICY).toContain("нельзя смягчить");
   });
 });
+
+describe("T75.3 — slip silence and third-party deflection", () => {
+  test("slip turn voices no memory — presence and ledger only", () => {
+    expect(VOICING_POLICY).toContain("На срыве — молчи про память");
+    expect(VOICING_POLICY).toContain("никакой отсылки к памяти");
+    expect(VOICING_POLICY).toContain("Только присутствие и леджер");
+  });
+
+  test("question about another member deflects to that person", () => {
+    expect(VOICING_POLICY).toContain("Про Лёху пусть Лёха сам");
+    expect(VOICING_POLICY).toContain("Только ему");
+    expect(VOICING_POLICY).toContain("Не пересказывай чужой профиль");
+  });
+});
