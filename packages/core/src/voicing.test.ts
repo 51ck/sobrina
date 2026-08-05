@@ -101,3 +101,26 @@ describe("T75.5 — fuzzy time and one reference per message", () => {
     );
   });
 });
+
+describe("T75.6 — RU copy guidance from psychologist DO/DON'T", () => {
+  test("carries lived-in DO lines for promise, slip, deflection, fuzzy time", () => {
+    expect(VOICING_POLICY).toContain("Как звучит");
+    expect(VOICING_POLICY).toContain(
+      "Ань, ты про собеседование говорила — как прошло?",
+    );
+    expect(VOICING_POLICY).toContain("Понял, отметил. Ты тут — уже что-то.");
+    expect(VOICING_POLICY).toContain("Про Лёху пусть Лёха сам. Ты-то как?");
+    expect(VOICING_POLICY).toContain(
+      "Ты вроде на прошлой неделе про это писал.",
+    );
+  });
+
+  test("names the DON'T shapes that read as a file or reproach", () => {
+    expect(VOICING_POLICY).toContain("В записи от 24 июля");
+    expect(VOICING_POLICY).toContain(
+      "Ты же говорил, что в такие дни помогает пробежка",
+    );
+    expect(VOICING_POLICY).toContain("12 июля в 22:47");
+    expect(VOICING_POLICY).toContain("вторая пятница подряд");
+  });
+});
