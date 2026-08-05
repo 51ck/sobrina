@@ -1,21 +1,31 @@
 /**
- * Memory writer pass (T66) + save-policy gate (T67). See
+ * Memory writer pass (T66) + save-policy gate (T67) + caps (T68). See
  * .scratch/memory/issues/04-memory-writer-pass.md,
- * .scratch/memory/issues/05-save-policy.md, ADR 0007, ADR 0008,
+ * .scratch/memory/issues/05-save-policy.md,
+ * .scratch/memory/issues/07-caps-enforcement.md, ADR 0007, ADR 0008,
  * spec/memory.md (Memory writer).
  *
  * Sole automatic write path: Session `onIdleClose`. Uses
  * {@link withChatMemoryLock}, not the Session mutex — `closeIdle`
  * deletes the Session entry before awaiting the hook.
  *
- * Cap enforcement is deferred to T68 — this module may persist
- * over-budget text until then; do not point a live chat at a deploy
- * that lacks T68.
+ * Cap enforcement (T68): Profile compress-to-fit and per-Day Diary
+ * compaction run inside the same write lock. Shares T64 budgets +
+ * {@link import("./memorybudget.ts").estimateTokens}.
  */
 import { z } from "zod";
 import type { MastraModelConfig } from "@mastra/core/llm";
 import { createSobriAgent } from "./agent.ts";
 import { computeDayKey } from "./day.ts";
+import {
+  CHAT_PROFILE_BUDGET_CHARS,
+  DIARY_DAY_BUDGET_CHARS,
+  MEMBER_PROFILE_BUDGET_CHARS,
+} from "./memorybudget.ts";
+import {
+  enforceDiaryDayCap,
+  enforceProfileCap,
+} from "./memorycaps.ts";
 import {
   getChatProfile,
   getMemberProfile,
@@ -27,6 +37,7 @@ import {
   writerPayloadViolatesPolicy,
 } from "./memorypolicy.ts";
 import { MEMORY_WRITER_SYSTEM_PROMPT } from "./memorywriterprompt.ts";
+import { listChatRoster } from "./memberidentity.ts";
 import type { MemberGender } from "./memberidentity.ts";
 import type { TranscriptEntry } from "./session.ts";
 import { getOrCreateChat } from "./settings.ts";
@@ -297,6 +308,7 @@ export function buildMemoryWriterInput(
  * Apply schema-valid, policy-clean edits in one memory lock + one SQLite
  * transaction (T66.2). Identity columns go through the T74 setters'
  * SQL shape inside the same lock to avoid nested-lock deadlock.
+ * T68 compresses Profiles and compacts the Day after append.
  */
 export async function applyMemoryWriterEdits(
   store: Store,
@@ -304,15 +316,34 @@ export async function applyMemoryWriterEdits(
   dayKey: string,
   source: string,
   edits: MemoryWriterEdits,
+  log: (line: Record<string, unknown>) => void = defaultLog,
 ): Promise<void> {
   if (isEmptyWriterEdits(edits)) return;
 
   await withChatMemoryLock(chatId, () => {
+    const checklistLabels = listChatRoster(store, chatId).flatMap((entry) => {
+      const labels: string[] = [];
+      if (entry.name) labels.push(entry.name);
+      if (entry.addressForm) labels.push(entry.addressForm);
+      return labels;
+    });
+
     const run = store.db.transaction(() => {
       for (const edit of edits.memberEdits) {
         if (edit.body !== undefined) {
-          // Unlocked body write — we already hold the chat lock.
-          writeMemberProfileUnlocked(store, edit.memberId, edit.body, source);
+          const previous = getMemberProfile(store, edit.memberId)?.body ?? null;
+          const capped = enforceProfileCap(
+            edit.body,
+            previous,
+            MEMBER_PROFILE_BUDGET_CHARS,
+          );
+          logProfileCap(log, chatId, "member_profile", edit.memberId, capped);
+          writeMemberProfileUnlocked(
+            store,
+            edit.memberId,
+            capped.body,
+            source,
+          );
         }
         if (edit.addressForm !== undefined) {
           setAddressFormUnlocked(store, edit.memberId, edit.addressForm);
@@ -325,7 +356,15 @@ export async function applyMemoryWriterEdits(
         edits.chatProfileBody !== null &&
         edits.chatProfileBody !== undefined
       ) {
-        writeChatProfileUnlocked(store, chatId, edits.chatProfileBody, source);
+        const previous = getChatProfile(store, chatId)?.body ?? null;
+        const capped = enforceProfileCap(
+          edits.chatProfileBody,
+          previous,
+          CHAT_PROFILE_BUDGET_CHARS,
+          { checklistLabels },
+        );
+        logProfileCap(log, chatId, "chat_profile", chatId, capped);
+        writeChatProfileUnlocked(store, chatId, capped.body, source);
       }
       if (edits.diaryNote !== null && edits.diaryNote !== undefined) {
         appendDiaryNoteUnlocked(
@@ -336,9 +375,67 @@ export async function applyMemoryWriterEdits(
           source,
         );
       }
+
+      // T68.2 — newest note already durable; compact older notes if needed.
+      const dayNotes = readDiaryDay(store, chatId, dayKey);
+      const diaryCap = enforceDiaryDayCap(dayNotes, DIARY_DAY_BUDGET_CHARS);
+      if (diaryCap.preservationFailed) {
+        log({
+          event: "memory.diary.compaction_preservation_failed",
+          chatId,
+          dayKey,
+        });
+      } else if (diaryCap.compacted) {
+        replaceDiaryDayUnlocked(store, chatId, dayKey, diaryCap.notes);
+        log({
+          event: "memory.diary.compacted",
+          chatId,
+          dayKey,
+          notes: diaryCap.notes.length,
+        });
+      }
+      if (diaryCap.overCapPersisted) {
+        log({
+          event: "memory.diary.over_cap_persisted",
+          chatId,
+          dayKey,
+          chars: diaryCap.notes.reduce((s, n) => s + n.body.length, 0),
+          budget: DIARY_DAY_BUDGET_CHARS,
+        });
+      }
     });
     run();
   });
+}
+
+function logProfileCap(
+  log: (line: Record<string, unknown>) => void,
+  chatId: string,
+  kind: "member_profile" | "chat_profile",
+  id: string,
+  capped: ReturnType<typeof enforceProfileCap>,
+): void {
+  if (capped.antiAmnesiaRejected) {
+    log({
+      event: "memory.profile.anti_amnesia_rejected",
+      chatId,
+      kind,
+      id,
+    });
+  }
+  if (capped.overCapPersisted) {
+    log({
+      event: "memory.profile.over_cap_persisted",
+      chatId,
+      kind,
+      id,
+      chars: capped.body.length,
+      budget:
+        kind === "member_profile"
+          ? MEMBER_PROFILE_BUDGET_CHARS
+          : CHAT_PROFILE_BUDGET_CHARS,
+    });
+  }
 }
 
 // --- unlocked helpers (caller holds withChatMemoryLock) -----------------
@@ -439,6 +536,30 @@ function appendDiaryNoteUnlocked(
        VALUES (?, ?, ?, ?, ?, 1, ?)`,
     )
     .run(chatId, dayKey, maxRow.max_seq + 1, body, bodyChars, source);
+}
+
+/** Compaction only — caller holds {@link withChatMemoryLock}. */
+function replaceDiaryDayUnlocked(
+  store: Store,
+  chatId: string,
+  dayKey: string,
+  notes: readonly { readonly body: string; readonly source: string }[],
+): void {
+  getOrCreateChat(store, chatId);
+  store.db
+    .query("DELETE FROM diary_notes WHERE chat_id = ? AND day_key = ?")
+    .run(chatId, dayKey);
+  let seq = 0;
+  for (const note of notes) {
+    seq += 1;
+    store.db
+      .query(
+        `INSERT INTO diary_notes
+           (chat_id, day_key, seq, body, body_chars, revision, source)
+         VALUES (?, ?, ?, ?, ?, 1, ?)`,
+      )
+      .run(chatId, dayKey, seq, note.body, note.body.length, note.source);
+  }
 }
 
 function setAddressFormUnlocked(
@@ -595,6 +716,7 @@ export async function runMemoryWriterPass(
       ctx.dayKey,
       ctx.source,
       edits,
+      log,
     );
     log({
       event: "memory.writer.applied",
