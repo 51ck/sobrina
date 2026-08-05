@@ -57,7 +57,7 @@ T64 injection                              ← resolved
   → T75 voicing rules                     ← resolved
   → T68 caps enforcement                  ← resolved (lands so live chats won't persist over-budget text)
   → T65 recall                 ← resolved (after the writer, so it is tuned on real prose)
-  → T76 forget path            (reuses T65's matcher)
+  → T76 forget path            ← resolved (reuses T65's matcher)
   → T77 observability
   → T69 unstub + integration
 ```

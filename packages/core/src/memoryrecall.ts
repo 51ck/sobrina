@@ -141,6 +141,12 @@ function scoreNote(queryTokens: readonly string[], body: string): number {
   return score;
 }
 
+/** T76 — whether a Diary/Profile prose chunk matches a forget/recall query. */
+export function diaryBodyMatchesQuery(body: string, query: string): boolean {
+  const queryTokens = tokenizeRecallQuery(query);
+  return scoreNote(queryTokens, body) > 0;
+}
+
 /**
  * Window around the first matched token so the span stays visible.
  * Truncating from the head can drop the match (T65.2).

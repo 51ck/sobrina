@@ -67,7 +67,8 @@ describe("T67.1–4 / T67.6 — writer prompt carries keep/never + carve-out", (
 
   test("persistence narration banned; T76 carve-out named", () => {
     expect(MEMORY_WRITER_SYSTEM_PROMPT).toContain("я сохранила");
-    expect(MEMORY_WRITER_SYSTEM_PROMPT).toContain("T76");
+    expect(MEMORY_WRITER_SYSTEM_PROMPT).toContain("## Забыть");
+    expect(MEMORY_WRITER_SYSTEM_PROMPT).toContain("forgetQueries");
     expect(SOBRI_PEER_FOUNDATION).toContain("я сохранила");
     expect(SOBRI_PEER_FOUNDATION).toContain("Ок, забыли");
   });

@@ -172,10 +172,21 @@ export {
   tokenizeRecallQuery,
   recallTokensMatch,
   windowAroundMatch,
+  diaryBodyMatchesQuery,
   type RecallNote,
   type RecallDiaryResult,
   type RecallDiaryOptions,
 } from "./memoryrecall.ts";
+
+export {
+  FORGET_MAX_DAYS,
+  FORGET_MAX_NOTES,
+  stripMatchingProse,
+  stripMatchingNoteBody,
+  looksLikeForgetArtifact,
+  storeHasForgetArtifact,
+  type ForgetApplyResult,
+} from "./memoryforget.ts";
 
 export {
   withChatMemoryLock,
