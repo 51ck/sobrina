@@ -84,3 +84,20 @@ describe("T75.4 — speak-side ban on pattern and frequency claims", () => {
     );
   });
 });
+
+describe("T75.5 — fuzzy time and one reference per message", () => {
+  test("surface form is fuzzy; calendar dates stay out of speech", () => {
+    expect(VOICING_POLICY).toContain("Время — размыто");
+    expect(VOICING_POLICY).toContain("пару дней назад");
+    expect(VOICING_POLICY).toContain("на прошлой неделе");
+    expect(VOICING_POLICY).toContain("Никогда календарная дата");
+  });
+
+  test("one memory reference per message, never a list", () => {
+    expect(VOICING_POLICY).toContain("Одна отсылка на сообщение");
+    expect(VOICING_POLICY).toContain("Не список");
+    expect(VOICING_POLICY).toContain(
+      "Не поднимай снова память, на которую чат не отозвался",
+    );
+  });
+});
