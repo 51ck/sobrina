@@ -1,6 +1,6 @@
 # T77 — Memory observability
 
-Status: ready-for-agent
+Status: claimed
 
 **Problem:** Every number on this board is provisional and Phase 3 is supposed to tune them ([backlog.md](../backlog.md)) — but nothing measures anything, so tuning would be guesswork. Worse, three of this board's failure modes are **silent by construction** and only a counter can surface them: a Profile persisting over cap (T68), a writer hoarding instead of returning zero edits (T67), and a recall that returns nothing while the conversation moves on (T65). There is no logger in the repo; `inbound.ts:63-73` emits one JSON line via `console.log` and that is the whole of it.
 
