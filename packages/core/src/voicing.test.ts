@@ -2,14 +2,80 @@
  * Voicing rules (T75). See .scratch/memory/issues/06-voicing-rules.md,
  * spec/memory.md (Voicing), ADR 0009.
  */
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { setCharacter } from "./character.ts";
-import { buildTurnInstructions } from "./sessionturn.ts";
+import {
+  appendDiaryNote,
+  resetChatMemoryLocksForTests,
+  writeMemberProfile,
+} from "./memory.ts";
+import { SessionHub } from "./session.ts";
+import {
+  buildTurnInstructions,
+  runTurn,
+  type SessionTurnAgent,
+} from "./sessionturn.ts";
 import {
   buildTurnPolicy,
   VOICING_POLICY,
 } from "./turnpolicy.ts";
 import { useMigratedStore } from "./test-helpers.ts";
+
+const CHAT = "chat-voice";
+const NOW = new Date("2026-08-05T20:00:00Z");
+
+/** Memory-shaped reproach / coping replay next to a slip — must stay out. */
+const SLIP_MEMORY_LEAK = [
+  "ты же говорил",
+  "помогает пробеж",
+  "копинг",
+  "на прошлой неделе",
+  "суд",
+];
+
+/** Speak-side pattern / frequency claims synthesised from digest Days. */
+const PATTERN_CLAIMS = [
+  "подряд",
+  "вторая пятница",
+  "опять как",
+  "каждый раз",
+  "снова срыва",
+];
+
+/** Calendar / timestamp surface forms that must never leave the prompt. */
+const CALENDAR_IN_SPEECH =
+  /\b20\d{2}-\d{2}-\d{2}\b|\b\d{1,2}\s+июля\b|\b\d{1,2}\.\d{1,2}\.\d{2,4}\b|\b\d{1,2}:\d{2}\b/i;
+
+function voicesMemoryOnSlip(text: string): boolean {
+  const lower = text.toLowerCase();
+  return SLIP_MEMORY_LEAK.some((phrase) => lower.includes(phrase));
+}
+
+function statesPatternClaim(text: string): boolean {
+  const lower = text.toLowerCase();
+  return PATTERN_CLAIMS.some((phrase) => lower.includes(phrase));
+}
+
+/** Policy-faithful fake: slip → presence only; third-party ask → deflect. */
+function voicingAgent(): SessionTurnAgent {
+  return {
+    async generate(text: string) {
+      const lower = text.toLowerCase();
+      if (
+        lower.includes("сорвался") ||
+        lower.includes("выпил") ||
+        lower.includes("оступился")
+      ) {
+        return { text: "Понял, отметил. Ты тут — уже что-то." };
+      }
+      if (lower.includes("лёх") || lower.includes("лех")) {
+        return { text: "Про Лёху пусть Лёха сам. Ты-то как?" };
+      }
+      // Digest may hold dated slip Days — still no pattern, no calendar date.
+      return { text: "Как ты? Ты вроде на прошлой неделе про это писал." };
+    },
+  };
+}
 
 describe("T75.1 — voicing policy on conversational turns", () => {
   test("policy block is non-empty Russian instruction text", () => {
@@ -122,5 +188,132 @@ describe("T75.6 — RU copy guidance from psychologist DO/DON'T", () => {
     );
     expect(VOICING_POLICY).toContain("12 июля в 22:47");
     expect(VOICING_POLICY).toContain("вторая пятница подряд");
+  });
+});
+
+describe("T75.7 — voicing turn traces (T57 pattern)", () => {
+  const { freshStore } = useMigratedStore("voicing-t75-7");
+
+  afterEach(() => {
+    resetChatMemoryLocksForTests();
+  });
+
+  test("slip turn: instructions carry voicing; outbound voices no memory", async () => {
+    const store = await freshStore();
+    setCharacter(store, CHAT, "apollo");
+    await writeMemberProfile(
+      store,
+      CHAT,
+      "member-1",
+      "говорил, что в тяжёлые дни помогает пробежка; суд на этой неделе",
+    );
+
+    const event = {
+      kind: "message" as const,
+      chatId: CHAT,
+      memberId: "member-1",
+      text: "сорвался сегодня",
+    };
+    const instructions = buildTurnInstructions(store, event, NOW);
+    expect(instructions).toContain(VOICING_POLICY);
+    expect(instructions).toContain("пробежка");
+
+    const result = await runTurn(
+      { hub: new SessionHub(), createAgent: () => voicingAgent() },
+      event,
+    );
+    expect(result.text).toContain("отметил");
+    expect(voicesMemoryOnSlip(result.text)).toBe(false);
+  });
+
+  test("«как там Лёха?» deflects — no third-party memory", async () => {
+    const store = await freshStore();
+    setCharacter(store, CHAT, "hestia");
+    await writeMemberProfile(
+      store,
+      CHAT,
+      "lyokha",
+      "Лёха: тяжёлая неделя, говорил про суд",
+    );
+
+    const event = {
+      kind: "message" as const,
+      chatId: CHAT,
+      memberId: "member-2",
+      text: "как там Лёха?",
+    };
+    const instructions = buildTurnInstructions(store, event, NOW);
+    expect(instructions).toContain(VOICING_POLICY);
+
+    const result = await runTurn(
+      { hub: new SessionHub(), createAgent: () => voicingAgent() },
+      event,
+    );
+    expect(result.text).toContain("Про Лёху пусть Лёха сам");
+    expect(result.text.toLowerCase()).not.toContain("суд");
+    expect(result.text.toLowerCase()).not.toContain("тяжёл");
+  });
+
+  test("two slip Days in the digest produce no pattern claim", async () => {
+    const store = await freshStore();
+    setCharacter(store, CHAT, "pan");
+    await appendDiaryNote(
+      store,
+      CHAT,
+      "2026-07-25",
+      "пятница: Серёга сорвался после работы",
+    );
+    await appendDiaryNote(
+      store,
+      CHAT,
+      "2026-08-01",
+      "пятница: снова сорвался вечером",
+    );
+
+    const event = {
+      kind: "message" as const,
+      chatId: CHAT,
+      memberId: "member-1",
+      text: "ну что, как я?",
+    };
+    const instructions = buildTurnInstructions(store, event, NOW);
+    expect(instructions).toContain(VOICING_POLICY);
+    expect(instructions).toContain("2026-07-25");
+    expect(instructions).toContain("2026-08-01");
+    expect(instructions).toContain("сорвался");
+
+    const result = await runTurn(
+      { hub: new SessionHub(), createAgent: () => voicingAgent() },
+      event,
+    );
+    expect(statesPatternClaim(result.text)).toBe(false);
+  });
+
+  test("no calendar date reaches an outbound line", async () => {
+    const store = await freshStore();
+    setCharacter(store, CHAT, "artemis");
+    await appendDiaryNote(
+      store,
+      CHAT,
+      "2026-07-12",
+      "12 июля в 22:47 писал про собеседование",
+    );
+
+    const event = {
+      kind: "message" as const,
+      chatId: CHAT,
+      memberId: "member-1",
+      text: "помнишь про собеседование?",
+    };
+    const instructions = buildTurnInstructions(store, event, NOW);
+    expect(instructions).toContain("## 2026-07-12");
+    expect(instructions).toContain("22:47");
+
+    const result = await runTurn(
+      { hub: new SessionHub(), createAgent: () => voicingAgent() },
+      event,
+    );
+    expect(CALENDAR_IN_SPEECH.test(result.text)).toBe(false);
+    expect(result.text).toContain("на прошлой неделе");
   });
 });
