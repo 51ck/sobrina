@@ -24,6 +24,7 @@ import {
   REMINDER_VOICE_POLICY,
   SILENCE_POLICY,
   TOOL_AUTHORITY_POLICY,
+  VOICING_POLICY,
   buildTurnPolicy,
 } from "./turnpolicy.ts";
 import { useMigratedStore } from "./test-helpers.ts";
@@ -160,6 +161,7 @@ describe("T56.3 — policy set per turn kind", () => {
       DAY_RESOLUTION_POLICY,
       CHECK_IN_POLICY,
       PROGRESS_POLICY,
+      VOICING_POLICY,
     ]);
   });
 

@@ -294,6 +294,7 @@ export {
   CHECK_IN_POLICY,
   REMINDER_VOICE_POLICY,
   DAY_SUMMARY_POLICY,
+  VOICING_POLICY,
   buildTurnPolicy,
   buildTurnContext,
   type TurnContextIds,

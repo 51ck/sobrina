@@ -1,6 +1,6 @@
 # T75 — Voicing rules
 
-Status: ready-for-agent
+Status: resolved
 
 **Problem:** Nobody owns the rule "whose memory may be voiced in front of whom." The board's first draft punted it to agent T51's peer-foundation prompt; T51 is `resolved` and its shipped `SOBRI_PEER_FOUNDATION` contains no member-privacy line at all — it forbids fake ledger, kinship, persistence narration and shame, and nothing else. The most consequential group-chat memory rule currently exists in zero files.
 
@@ -32,10 +32,16 @@ Backed by trace tests, not only prose: a slip-report turn produces no memory ref
 
 **Tasks:**
 
-- [ ] **T75.1** Voicing policy block for conversational turn kinds, carrying the rules above
-- [ ] **T75.2** Cross-chat disclosure rule stated first and worded as absolute
-- [ ] **T75.3** Slip-turn silence rule; deflection rule for questions about another member
-- [ ] **T75.4** Speak-side ban on pattern and frequency claims, distinct from T67's storage ban
-- [ ] **T75.5** Fuzzy-time surface rule; one-reference-per-message rule
-- [ ] **T75.6** RU copy guidance for the prompt, drawn from the DO/DON'T table in [review/psychologist.md](../review/psychologist.md)
-- [ ] **T75.7** Trace tests: slip turn voices no memory; "как там Лёха?" deflects; two slip Days in the digest produce no pattern claim; no calendar date reaches an outbound line
+- [x] **T75.1** Voicing policy block for conversational turn kinds, carrying the rules above
+- [x] **T75.2** Cross-chat disclosure rule stated first and worded as absolute
+- [x] **T75.3** Slip-turn silence rule; deflection rule for questions about another member
+- [x] **T75.4** Speak-side ban on pattern and frequency claims, distinct from T67's storage ban
+- [x] **T75.5** Fuzzy-time surface rule; one-reference-per-message rule
+- [x] **T75.6** RU copy guidance for the prompt, drawn from the DO/DON'T table in [review/psychologist.md](../review/psychologist.md)
+- [x] **T75.7** Trace tests: slip turn voices no memory; "как там Лёха?" deflects; two slip Days in the digest produce no pattern claim; no calendar date reaches an outbound line
+
+## Implementation notes
+
+- `packages/core/src/turnpolicy.ts` — `VOICING_POLICY` (RU); wired into `buildTurnPolicy` for `message` / `callback` only; Reminder and Day Summary omit it (T64.6 already skips digest there).
+- Exported from `packages/core/src/index.ts`.
+- Tests: `packages/core/src/voicing.test.ts` — policy text (T75.1–T75.6) + turn traces with a policy-faithful fake agent (T75.7, T57 shape).
