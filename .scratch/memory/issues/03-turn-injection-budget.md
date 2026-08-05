@@ -1,6 +1,6 @@
 # T64 — Turn injection (speaker Profile + roster + Chat Profile + digest)
 
-Status: ready-for-agent
+Status: claimed
 
 **Problem:** Every agent turn needs stable context without an unbounded prompt. Four slices, each capped: the **speaker's** Member Profile in full, a one-line roster for the other Checklist members so nobody is misnamed or misgendered, the Chat Profile, and a digest derived on read from the last few Diary Days ([ADR 0007](../../../docs/adr/0007-dated-diary-capped-recall-memory-writer.md), [ADR 0009](../../../docs/adr/0009-member-profile-crosses-chats.md)). Loading every member's full Profile each turn is the rejected shape — in a six-person group it is the largest block in the prompt and it changes whenever anyone's Profile is edited.
 

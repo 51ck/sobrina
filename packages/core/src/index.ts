@@ -178,6 +178,17 @@ export {
 } from "./memory.ts";
 
 export {
+  CHARS_PER_TOKEN,
+  estimateTokens,
+  MEMBER_PROFILE_BUDGET_CHARS,
+  CHAT_PROFILE_BUDGET_CHARS,
+  DIGEST_BUDGET_CHARS,
+  ROSTER_PER_MEMBER_BUDGET_CHARS,
+  DIGEST_MAX_DAYS,
+  SESSION_HISTORY_BUDGET_CHARS,
+} from "./memorybudget.ts";
+
+export {
   getMemberIdentity,
   touchMemberTelegramIdentity,
   setMemberAddressForm,
