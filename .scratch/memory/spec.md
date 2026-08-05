@@ -4,7 +4,7 @@ Member Profile, Chat Profile and dated Diary; injection, capped recall, the memo
 
 IDs **T63–T69** and **T74–T77**. Rebuilt after a three-specialist review (memory systems, engineering, psychology) — see [review/](review/).
 
-**Blocked on [`.scratch/phase1-gaps/`](../phase1-gaps/spec.md) (T72–T73).** Free text does not reach the agent and no conversation transcript exists; this board's injection and writer tickets both consume that transcript.
+Phase 1 gaps T72–T73 are **resolved** (free-text turns + Session transcript). Writer tickets still consume that transcript.
 
 ## Why
 
@@ -52,7 +52,7 @@ phase1-gaps T72–T73, T78–T79  ← resolved, other board
 
 T63 schema + store verbs + memory lock   ← resolved
 T74 member identity                      ← resolved
-  → T64 injection              (needs T73 transcript)
+T64 injection                              ← resolved
   → T66 writer pass  +  T67 save policy   (ship together — see below)
   → T75 voicing rules
   → T68 caps enforcement
