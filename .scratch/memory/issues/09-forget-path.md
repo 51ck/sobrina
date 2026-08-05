@@ -1,6 +1,6 @@
 # T76 — Forget path
 
-Status: claimed
+Status: resolved
 
 **Problem:** In an accountability group «удали это», «не пиши про это», «это между нами» is not an edge case, and today there is no code path at all. Two things are broken independently:
 
@@ -25,9 +25,11 @@ The removal runs in the writer pass on Session close like every other write ([se
 
 **Tasks:**
 
-- [ ] **T76.1** Writer prompt: forget request at top priority, above the keep list, outranking every keep rule
-- [ ] **T76.2** Removal from the Member Profile and today's notes in the same pass
-- [ ] **T76.3** Bounded targeted removal over older Days (recent window, capped entry count) reusing T65's matcher
-- [ ] **T76.4** Acknowledgement carve-out to the persistence-narration ban, in the prompt set and in T67's rule text
-- [ ] **T76.5** Explicitly no record of the request — no directive line, no forbidden list, no tombstone
-- [ ] **T76.6** Tests: material named in a forget request is absent from the Member Profile and from older Days afterwards; no artifact of the request exists anywhere in the store; the acknowledgement line is produced and mentions no mechanism; an ordinary save still produces no narration
+- [x] **T76.1** Writer prompt: forget request at top priority, above the keep list, outranking every keep rule
+- [x] **T76.2** Removal from the Member Profile and today's notes in the same pass
+- [x] **T76.3** Bounded targeted removal over older Days (recent window, capped entry count) reusing T65's matcher
+- [x] **T76.4** Acknowledgement carve-out to the persistence-narration ban, in the prompt set and in T67's rule text
+- [x] **T76.5** Explicitly no record of the request — no directive line, no forbidden list, no tombstone
+- [x] **T76.6** Tests: material named in a forget request is absent from the Member Profile and from older Days afterwards; no artifact of the request exists anywhere in the store; the acknowledgement line is produced and mentions no mechanism; an ordinary save still produces no narration
+
+**Implementation note:** Writer emits `forgetQueries`; `memoryforget.ts` strips matching Profile lines and Diary notes via `diaryBodyMatchesQuery` (T65). Window: last 14 Days / 40 notes. `diaryNote` suppressed when forgetQueries present. Ack lives in `SOBRI_PEER_FOUNDATION` + `VOICING_POLICY` («Ок, забыли»). Payload tombstones rejected as `forget_artifact`.
