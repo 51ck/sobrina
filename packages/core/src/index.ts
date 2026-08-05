@@ -159,7 +159,23 @@ export {
   type CharacterId,
 } from "./character.ts";
 
-export { createSobriTools, type SobriTools } from "./tools.ts";
+export {
+  createSobriTools,
+  RECALL_DIARY_TOOL_DESCRIPTION,
+  type SobriTools,
+  type CreateSobriToolsOptions,
+} from "./tools.ts";
+
+export {
+  recallDiary,
+  normalizeRecallText,
+  tokenizeRecallQuery,
+  recallTokensMatch,
+  windowAroundMatch,
+  type RecallNote,
+  type RecallDiaryResult,
+  type RecallDiaryOptions,
+} from "./memoryrecall.ts";
 
 export {
   withChatMemoryLock,
@@ -189,6 +205,9 @@ export {
   ROSTER_PER_MEMBER_BUDGET_CHARS,
   DIGEST_MAX_DAYS,
   SESSION_HISTORY_BUDGET_CHARS,
+  RECALL_RESULT_BUDGET_CHARS,
+  RECALL_MAX_RESULTS,
+  RECALL_WINDOW_RADIUS_CHARS,
 } from "./memorybudget.ts";
 
 export {
@@ -294,6 +313,7 @@ export {
   CHECK_IN_POLICY,
   REMINDER_VOICE_POLICY,
   DAY_SUMMARY_POLICY,
+  RECALL_POLICY,
   VOICING_POLICY,
   buildTurnPolicy,
   buildTurnContext,

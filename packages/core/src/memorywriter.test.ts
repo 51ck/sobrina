@@ -104,6 +104,9 @@ describe("T66.1 — writer prompt voice", () => {
     expect(MEMORY_WRITER_SYSTEM_PROMPT).toContain("третье лицо");
     expect(MEMORY_WRITER_SYSTEM_PROMPT).toContain("открыто: спросить у Ани");
     expect(MEMORY_WRITER_SYSTEM_PROMPT).toContain("я обещала");
+    // T65.4 — lore pointers so recall can fire on older threads.
+    expect(MEMORY_WRITER_SYSTEM_PROMPT).toContain("## указатели");
+    expect(MEMORY_WRITER_SYSTEM_PROMPT).toContain("с 2026-03");
   });
 });
 
@@ -441,11 +444,14 @@ describe("T66.4 / T66.6 / T66.8 / T66.10 — writer pass", () => {
 describe("T66.10 — no mid-Session memory write tool", () => {
   const { freshStore } = useMigratedStore("writer-tools");
 
-  test("tool registry still has no memory write verb", async () => {
+  test("tool registry may recall but still has no memory write verb", async () => {
     const store = await freshStore();
-    const ids = Object.values(createSobriTools(store)).map((t) => t.id);
+    const ids = Object.values(
+      createSobriTools(store, { chatId: "chat-1", kind: "message" }),
+    ).map((t) => t.id);
+    expect(ids).toContain("recall-diary");
     for (const id of ids) {
-      expect(id.toLowerCase()).not.toMatch(/profile|diary|memory|writer/);
+      expect(id.toLowerCase()).not.toMatch(/profile|writer|append|write-/);
     }
   });
 });

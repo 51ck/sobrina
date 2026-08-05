@@ -438,7 +438,10 @@ export function createProductionAgentFactory(
       instructions: buildTurnInstructions(deps.store, event, new Date(), {
         transcript: deps.readTranscript?.(event.chatId),
       }),
-      tools: createSobriTools(deps.store),
+      tools: createSobriTools(deps.store, {
+        kind: event.kind ?? "message",
+        chatId: event.chatId,
+      }),
     });
 }
 

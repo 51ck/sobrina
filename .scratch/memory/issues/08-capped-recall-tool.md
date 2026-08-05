@@ -1,6 +1,6 @@
 # T65 — Capped recall tool
 
-Status: ready-for-agent
+Status: resolved
 
 **Problem:** [ADR 0003](../../../docs/adr/0003-memory-markdown-and-injection.md) says "full Diary only via recall tool", which as written is an unbounded read — one call could blow the whole context. Recall must answer a **question**, not open the archive ([ADR 0007](../../../docs/adr/0007-dated-diary-capped-recall-memory-writer.md)).
 
@@ -23,10 +23,20 @@ Empty result is a first-class outcome the agent reports plainly; the tool descri
 
 **Tasks:**
 
-- [ ] **T65.1** Normalized prefix matcher over Diary notes: query + optional period → ranked notes
-- [ ] **T65.2** Hard caps: ≤5 results, total size capped, each result a window around the match with its Day's date
-- [ ] **T65.3** Register as an agent tool with a description forbidding improvisation on empty; not registered for `reminder` / `deadline` turns
-- [ ] **T65.4** Lore-pointer section maintained in the Chat Profile (writer-side) so older threads are discoverable
-- [ ] **T65.5** Recall-trigger rule in the turn policy for conversational turns, mirroring `TOOL_AUTHORITY_POLICY`
-- [ ] **T65.6** Chat scoping enforced in the verb, not the prompt
-- [ ] **T65.7** Tests: inflected query matches stored prose («на суде» finds «суд»); `ё`/`е` folding; cap holds when many notes match; the matched span is visible in every result; empty result path; period filter; another chat's notes never returned
+- [x] **T65.1** Normalized prefix matcher over Diary notes: query + optional period → ranked notes
+- [x] **T65.2** Hard caps: ≤5 results, total size capped, each result a window around the match with its Day's date
+- [x] **T65.3** Register as an agent tool with a description forbidding improvisation on empty; not registered for `reminder` / `deadline` turns
+- [x] **T65.4** Lore-pointer section maintained in the Chat Profile (writer-side) so older threads are discoverable
+- [x] **T65.5** Recall-trigger rule in the turn policy for conversational turns, mirroring `TOOL_AUTHORITY_POLICY`
+- [x] **T65.6** Chat scoping enforced in the verb, not the prompt
+- [x] **T65.7** Tests: inflected query matches stored prose («на суде» finds «суд»); `ё`/`е` folding; cap holds when many notes match; the matched span is visible in every result; empty result path; period filter; another chat's notes never returned
+
+## Implementation notes
+
+- `packages/core/src/memoryrecall.ts` — `recallDiary` verb; crude RU bidirectional stem-prefix matcher (documented as crude); window around match; ≤5 / char budget caps.
+- `packages/core/src/memorybudget.ts` — `RECALL_MAX_RESULTS`, `RECALL_RESULT_BUDGET_CHARS`, `RECALL_WINDOW_RADIUS_CHARS`.
+- `packages/core/src/tools.ts` — `recall-diary` tool bound to turn `chatId`; omitted for `reminder` / `deadline`; description forbids inventing on empty.
+- `packages/core/src/sessionturn.ts` — `createProductionAgentFactory` passes `kind` + `chatId` into `createSobriTools`.
+- `packages/core/src/turnpolicy.ts` — `RECALL_POLICY` on conversational turns.
+- `packages/core/src/memorywriterprompt.ts` — Chat Profile `## указатели` lore-pointer section.
+- Tests: `memoryrecall.test.ts`, `memoryrecall.policy.test.ts`, plus tools/stub/writer/reminderturn updates.

@@ -23,20 +23,20 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-describe("T59.2 — no Profile/Diary tools registered in Phase 1", () => {
+describe("T59.2 / T65.3 — tool registry: recall read, no memory write", () => {
   const { freshStore } = useMigratedStore("memorystub");
 
-  test("the tool registry has no memory/profile/diary verb", async () => {
+  test("conversational register has recall-diary; still no Profile/Diary write", async () => {
     const store = await freshStore();
-    const tools = createSobriTools(store);
+    const tools = createSobriTools(store, { chatId: "chat-1", kind: "message" });
     const ids = Object.values(tools).map((tool) => tool.id);
 
+    // T65 — read-only recall. Mid-Session writes still forbidden (T66).
+    expect(ids).toContain("recall-diary");
     for (const id of ids) {
-      expect(id.toLowerCase()).not.toMatch(/profile|diary|memory/);
+      expect(id.toLowerCase()).not.toMatch(/profile|writer|append|write-/);
     }
-    // Locks the exact Phase 1 surface (core T24) rather than just the
-    // absence check above — a future Phase 2 tool addition must edit
-    // this list on purpose, not slip in unnoticed.
+    // Locked surface — Phase 2 recall must stay intentional in this list.
     expect(ids.sort()).toEqual(
       [
         "ask-with-options",
@@ -46,6 +46,7 @@ describe("T59.2 — no Profile/Diary tools registered in Phase 1", () => {
         "get-settings",
         "join-checklist",
         "leave-checklist",
+        "recall-diary",
         "record-check-in",
         "remove-from-checklist",
         "resolve-day",

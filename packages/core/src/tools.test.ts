@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { getCheckIn } from "./checkin.ts";
 import { closeDay, ensureOpenDay } from "./day.ts";
+import { appendDiaryNote } from "./memory.ts";
 import { createSobriTools } from "./tools.ts";
 import { grantGraceToken, hasGraceToken } from "./grace.ts";
 import {
@@ -14,7 +15,7 @@ describe("T24.1 — createSobriTools (register list)", () => {
 
   test("returns every documented tool, each with an id and a description", async () => {
     const store = await freshStore();
-    const tools = createSobriTools(store);
+    const tools = createSobriTools(store, { chatId: "chat-1", kind: "message" });
     const expectedIds = [
       "record-check-in",
       "correct-check-in",
@@ -27,6 +28,7 @@ describe("T24.1 — createSobriTools (register list)", () => {
       "resolve-day",
       "ask-with-options",
       "day-summary-facts",
+      "recall-diary",
     ];
     for (const key of Object.keys(tools) as (keyof typeof tools)[]) {
       expect(tools[key].id).toBeTruthy();
@@ -35,6 +37,42 @@ describe("T24.1 — createSobriTools (register list)", () => {
     expect(Object.values(tools).map((t) => t.id).sort()).toEqual(
       expectedIds.sort(),
     );
+  });
+});
+
+describe("T65.3 — recall tool registration", () => {
+  const { freshStore } = useMigratedStore("tools-recall");
+
+  test("description forbids inventing a memory on empty", async () => {
+    const store = await freshStore();
+    const tools = createSobriTools(store, { chatId: "chat-1", kind: "message" });
+    expect(tools.recallDiary.description).toContain("не выдумывай");
+    expect(tools.recallDiary.description.toLowerCase()).toContain("пустой");
+  });
+
+  test("reminder and deadline turns omit recall", async () => {
+    const store = await freshStore();
+    for (const kind of ["reminder", "deadline"] as const) {
+      const tools = createSobriTools(store, { chatId: "chat-1", kind });
+      expect(
+        Object.values(tools).map((t) => t.id),
+      ).not.toContain("recall-diary");
+    }
+  });
+
+  test("bound chatId — tool cannot return another chat's notes", async () => {
+    const store = await freshStore();
+    await appendDiaryNote(store, "chat-a", "2026-03-01", "суд чата A");
+    await appendDiaryNote(store, "chat-b", "2026-03-01", "суд чата B");
+    const tools = createSobriTools(store, { chatId: "chat-b", kind: "message" });
+    expect(tools.recallDiary).toBeDefined();
+    const result = (await tools.recallDiary!.execute!(
+      { query: "суд" },
+      ctx,
+    )) as { notes: Array<{ excerpt: string }>; empty: boolean };
+    expect(result.notes.length).toBe(1);
+    expect(result.notes[0]!.excerpt).toContain("чата B");
+    expect(result.notes[0]!.excerpt).not.toContain("чата A");
   });
 });
 
