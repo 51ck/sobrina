@@ -15,10 +15,16 @@ import {
   type MemoryWriterPassDeps,
 } from "./memorywriter.ts";
 import {
+  appendDiaryNote,
   resetChatMemoryLocksForTests,
+  writeChatProfile,
   writeMemberProfile,
 } from "./memory.ts";
 import { MEMBER_PROFILE_BUDGET_CHARS } from "./memorybudget.ts";
+import {
+  buildTurnInstructions,
+  cachedPromptTokensFromUsage,
+} from "./sessionturn.ts";
 import {
   seedSameCalendarChat,
   useMigratedStore,
@@ -244,5 +250,58 @@ describe("T77.3 — cap counters", () => {
     expect(profile).toBeDefined();
     expect(profile!.over_cap).toBe(0);
     expect(profile!.chars).toBe("коротко и ясно".length);
+  });
+});
+
+describe("T77.4 — injection counters", () => {
+  const { freshStore } = useMigratedStore("t77-inject");
+
+  test("per-slice sizes + truncation; prompt_chars; no prose", async () => {
+    const store = await freshStore();
+    seedSameCalendarChat(store, "chat-i");
+    const secret = "секретный-профильный-текст-для-теста";
+    const fat = secret + "Я".repeat(MEMBER_PROFILE_BUDGET_CHARS);
+    await writeMemberProfile(store, "chat-i", "m1", fat);
+    await writeChatProfile(store, "chat-i", "чат общий");
+    await appendDiaryNote(store, "chat-i", "2026-08-05", "дневниковая строка");
+
+    const lines = captureCounters();
+    buildTurnInstructions(store, {
+      kind: "message",
+      chatId: "chat-i",
+      memberId: "m1",
+      text: "привет",
+    });
+
+    const slices = lines.filter((l) => l.counter === "memory.injection.slice");
+    expect(slices.some((l) => l.slice === "member_profile")).toBe(true);
+    expect(slices.some((l) => l.slice === "chat_profile")).toBe(true);
+    expect(slices.some((l) => l.slice === "digest")).toBe(true);
+    const member = slices.find((l) => l.slice === "member_profile")!;
+    expect(member.truncated).toBe(1);
+    expect(typeof member.chars).toBe("number");
+
+    const turn = lines.find((l) => l.counter === "memory.injection");
+    expect(turn).toBeDefined();
+    expect(typeof turn!.prompt_chars).toBe("number");
+    expect((turn!.prompt_chars as number) > 0).toBe(true);
+
+    for (const line of [...slices, turn!]) {
+      for (const v of Object.values(line)) {
+        expect(String(v)).not.toContain(secret);
+        expect(String(v)).not.toContain("дневниковая");
+      }
+    }
+  });
+
+  test("cachedPromptTokensFromUsage reads provider fields when present", () => {
+    expect(cachedPromptTokensFromUsage(undefined)).toBeNull();
+    expect(cachedPromptTokensFromUsage({ promptTokens: 10 })).toBeNull();
+    expect(cachedPromptTokensFromUsage({ cachedInputTokens: 42 })).toBe(42);
+    expect(
+      cachedPromptTokensFromUsage({
+        promptTokensDetails: { cachedTokens: 7 },
+      }),
+    ).toBe(7);
   });
 });

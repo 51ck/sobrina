@@ -7,6 +7,7 @@
  * `buildTurnContext` ids: Chat Profile → speaker Profile + roster →
  * Diary digest → Session history (T73). Empty slice → omit entirely.
  */
+import { counter } from "./counter.ts";
 import {
   formatRosterLine,
   listChatRoster,
@@ -100,36 +101,66 @@ export function buildDiaryDigest(
   return header + oldestFirst.map(formatDiaryDayBlock).join("\n");
 }
 
-function logOverBudget(slice: string, chars: number, budget: number): void {
-  console.warn(
-    `memory.injection.truncated{slice=${slice}} chars=${String(chars)} budget=${String(budget)}`,
-  );
+function emitSliceCounter(fields: {
+  readonly chatId: string;
+  readonly kind: SessionTurnKind;
+  readonly slice: string;
+  readonly chars: number;
+  readonly budget: number;
+  readonly truncated: 0 | 1;
+}): void {
+  // T77.4 — sizes only; never Profile/Diary prose.
+  counter("memory.injection.slice", fields);
+  if (fields.truncated === 1) {
+    // Keep the pre-T77 warn string so existing T64.4 tests still see it.
+    console.warn(
+      `memory.injection.truncated{slice=${fields.slice}} chars=${String(fields.chars)} budget=${String(fields.budget)}`,
+    );
+  }
 }
 
-function buildChatProfileBlock(store: Store, chatId: string): string | null {
+function buildChatProfileBlock(
+  store: Store,
+  chatId: string,
+  kind: SessionTurnKind,
+): string | null {
   const profile = getChatProfile(store, chatId);
   if (profile === null || profile.body.trim() === "") return null;
-  if (profile.bodyChars > CHAT_PROFILE_BUDGET_CHARS) {
-    logOverBudget("chat_profile", profile.bodyChars, CHAT_PROFILE_BUDGET_CHARS);
-  }
-  return `Профиль чата:\n${profile.body}`;
+  const truncated =
+    profile.bodyChars > CHAT_PROFILE_BUDGET_CHARS ? 1 : 0;
+  const block = `Профиль чата:\n${profile.body}`;
+  emitSliceCounter({
+    chatId,
+    kind,
+    slice: "chat_profile",
+    chars: block.length,
+    budget: CHAT_PROFILE_BUDGET_CHARS,
+    truncated,
+  });
+  return block;
 }
 
 function buildSpeakerProfileBlock(
   store: Store,
+  chatId: string,
   memberId: string | undefined,
+  kind: SessionTurnKind,
 ): string | null {
   if (memberId === undefined) return null;
   const profile = getMemberProfile(store, memberId);
   if (profile === null || profile.body.trim() === "") return null;
-  if (profile.bodyChars > MEMBER_PROFILE_BUDGET_CHARS) {
-    logOverBudget(
-      "member_profile",
-      profile.bodyChars,
-      MEMBER_PROFILE_BUDGET_CHARS,
-    );
-  }
-  return `Профиль участника (говорящий):\n${profile.body}`;
+  const truncated =
+    profile.bodyChars > MEMBER_PROFILE_BUDGET_CHARS ? 1 : 0;
+  const block = `Профиль участника (говорящий):\n${profile.body}`;
+  emitSliceCounter({
+    chatId,
+    kind,
+    slice: "member_profile",
+    chars: block.length,
+    budget: MEMBER_PROFILE_BUDGET_CHARS,
+    truncated,
+  });
+  return block;
 }
 
 /**
@@ -140,6 +171,7 @@ export function buildRosterBlock(
   store: Store,
   chatId: string,
   speakerMemberId: string | undefined,
+  kind: SessionTurnKind = "message",
 ): string | null {
   const others = listChatRoster(store, chatId).filter(
     (entry) => entry.memberId !== speakerMemberId,
@@ -149,10 +181,16 @@ export function buildRosterBlock(
   const softBudget = others.length * ROSTER_PER_MEMBER_BUDGET_CHARS;
   const lines = others.map((entry) => `- ${formatRosterLine(entry)}`);
   const body = lines.join("\n");
-  if (body.length > softBudget) {
-    logOverBudget("roster", body.length, softBudget);
-  }
-  return `Участники Чек-листа:\n${body}`;
+  const block = `Участники Чек-листа:\n${body}`;
+  emitSliceCounter({
+    chatId,
+    kind,
+    slice: "roster",
+    chars: block.length,
+    budget: softBudget,
+    truncated: body.length > softBudget ? 1 : 0,
+  });
+  return block;
 }
 
 function formatTranscriptLine(entry: TranscriptEntry): string {
@@ -224,28 +262,45 @@ export function buildTurnMemoryInjection(
   input: TurnMemoryInjectionInput,
 ): string[] {
   const blocks: string[] = [];
+  const { chatId, kind } = input;
 
-  const chatProfile = buildChatProfileBlock(input.store, input.chatId);
+  const chatProfile = buildChatProfileBlock(input.store, chatId, kind);
   if (chatProfile !== null) blocks.push(chatProfile);
 
-  const speaker = buildSpeakerProfileBlock(input.store, input.memberId);
+  const speaker = buildSpeakerProfileBlock(
+    input.store,
+    chatId,
+    input.memberId,
+    kind,
+  );
   if (speaker !== null) blocks.push(speaker);
 
   const roster = buildRosterBlock(
     input.store,
-    input.chatId,
+    chatId,
     input.memberId,
+    kind,
   );
   if (roster !== null) blocks.push(roster);
 
-  if (includesDiary(input.kind)) {
+  if (includesDiary(kind)) {
     const days = listDigestCandidateDays(
       input.store,
-      input.chatId,
+      chatId,
       input.todayKey,
     );
     const digest = buildDiaryDigest(days);
-    if (digest !== "") blocks.push(digest);
+    if (digest !== "") {
+      emitSliceCounter({
+        chatId,
+        kind,
+        slice: "digest",
+        chars: digest.length,
+        budget: DIGEST_BUDGET_CHARS,
+        truncated: 0,
+      });
+      blocks.push(digest);
+    }
   }
 
   if (input.transcript !== undefined && input.transcript.length > 0) {
@@ -253,7 +308,17 @@ export function buildTurnMemoryInjection(
       memberId: input.memberId,
       text: input.turnText,
     });
-    if (history !== null) blocks.push(history);
+    if (history !== null) {
+      emitSliceCounter({
+        chatId,
+        kind,
+        slice: "session_history",
+        chars: history.length,
+        budget: SESSION_HISTORY_BUDGET_CHARS,
+        truncated: 0,
+      });
+      blocks.push(history);
+    }
   }
 
   return blocks;

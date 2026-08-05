@@ -22,6 +22,7 @@
  */
 import type { SessionHub, TranscriptEntry } from "./session.ts";
 import type { Store } from "./store.ts";
+import { counter } from "./counter.ts";
 import { computeDayKey } from "./day.ts";
 import { getOrCreateChat } from "./settings.ts";
 import { daySummaryFacts, formatDaySummaryFallback } from "./daysummary.ts";
@@ -36,6 +37,26 @@ import {
   type AskWithOptionsRequest,
 } from "./askwithoptions.ts";
 import type { MastraModelConfig } from "@mastra/core/llm";
+
+/** Pull cached/prompt token counts when a provider reports them (T77.4). */
+export function cachedPromptTokensFromUsage(usage: unknown): number | null {
+  if (usage === null || typeof usage !== "object") return null;
+  const u = usage as Record<string, unknown>;
+  for (const key of [
+    "cachedInputTokens",
+    "cacheReadInputTokens",
+    "cached_tokens",
+  ] as const) {
+    const v = u[key];
+    if (typeof v === "number" && Number.isFinite(v)) return v;
+  }
+  const details = u["promptTokensDetails"];
+  if (details !== null && typeof details === "object") {
+    const cached = (details as Record<string, unknown>)["cachedTokens"];
+    if (typeof cached === "number" && Number.isFinite(cached)) return cached;
+  }
+  return null;
+}
 
 /**
  * What woke this turn. The two scheduler wakes are named separately
@@ -432,8 +453,8 @@ export type ProductionAgentFactoryDeps = {
 export function createProductionAgentFactory(
   deps: ProductionAgentFactoryDeps,
 ): (event: SessionTurnEvent) => SessionTurnAgent {
-  return (event) =>
-    createSobriAgent({
+  return (event) => {
+    const agent = createSobriAgent({
       model: deps.model,
       instructions: buildTurnInstructions(deps.store, event, new Date(), {
         transcript: deps.readTranscript?.(event.chatId),
@@ -443,6 +464,24 @@ export function createProductionAgentFactory(
         chatId: event.chatId,
       }),
     });
+    // Thin wrapper: pass through Mastra result; emit cached-token counter
+    // when the provider reports it (T77.4). Structural SessionTurnAgent.
+    return {
+      async generate(text: string) {
+        const result = await agent.generate(text);
+        const usage = (result as { usage?: unknown }).usage;
+        const cached = cachedPromptTokensFromUsage(usage);
+        if (cached !== null) {
+          counter("memory.injection.usage", {
+            chatId: event.chatId,
+            kind: event.kind ?? "message",
+            cached_prompt_tokens: cached,
+          });
+        }
+        return result;
+      },
+    };
+  };
 }
 
 export type BuildTurnInstructionsOptions = {
@@ -470,7 +509,7 @@ export function buildTurnInstructions(
     transcript: options.transcript,
     turnText: event.text,
   });
-  return [
+  const instructions = [
     buildInstructionsForChat(store, event.chatId),
     ...buildTurnPolicy(event.kind),
     ...memoryBlocks,
@@ -481,4 +520,13 @@ export function buildTurnInstructions(
       timezone: settings.timezone,
     }),
   ].join("\n\n");
+  // T77.4 — total prompt size + memory contribution (chars only).
+  counter("memory.injection", {
+    chatId: event.chatId,
+    kind: event.kind,
+    prompt_chars: instructions.length,
+    memory_chars: memoryBlocks.reduce((s, b) => s + b.length, 0),
+    slice_count: memoryBlocks.length,
+  });
+  return instructions;
 }

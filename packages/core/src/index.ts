@@ -345,6 +345,7 @@ export {
   createMessageTurnRunner,
   createProductionAgentFactory,
   buildTurnInstructions,
+  cachedPromptTokensFromUsage,
   reminderDefaultOptions,
   reminderFallbackTurn,
   createReminderTurnRunner,
