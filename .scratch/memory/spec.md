@@ -41,9 +41,9 @@ Four rules the whole board serves:
 | **T75** | Voicing rules — who may hear what, on which turn, in which chat ← **resolved** |
 | **T68** | Caps enforcement — compress on write, compact oldest, never reject the newest ← **resolved** |
 | **T65** | Capped recall — query + period → ≈3–5 short dated notes, Russian-tolerant matching ← **resolved** |
-| **T76** | Forget path — remove it, leave no trace of the request |
+| **T76** | Forget path — remove it, leave no trace of the request ← **resolved** |
 | **T77** | Observability — the counters Phase 3 needs to tune any of these numbers ← **resolved** |
-| **T69** | Unstub + integration — retire the T59 guarantees, end-to-end tests |
+| **T69** | Unstub + integration — retire the T59 guarantees, end-to-end tests ← **resolved** |
 
 ## Suggested build order
 
@@ -59,7 +59,7 @@ T64 injection                              ← resolved
   → T65 recall                 ← resolved (after the writer, so it is tuned on real prose)
   → T76 forget path            ← resolved (reuses T65's matcher)
   → T77 observability          ← resolved
-  → T69 unstub + integration
+  → T69 unstub + integration   ← resolved
 ```
 
 **T67 ships with T66, not after.** A live writer whose prompt lacks the never-list persists third-party facts and medical readings about real people, in a real recovery group, for however long the gap lasts. That is not a sequencing preference.

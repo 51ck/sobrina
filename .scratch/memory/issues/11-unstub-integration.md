@@ -1,6 +1,6 @@
 # T69 — Unstub Phase 1 memory + integration
 
-Status: claimed
+Status: resolved
 
 **Problem:** Agent T59 locked "no memory" as an explicit Phase 1 contract, and locked it well: `memorystub.test.ts` asserts no `profile`/`diary`/`memory` tool is registered **and** pins the exact eleven-tool surface so a Phase 2 addition has to edit the list on purpose; `buildTurnContext` output is asserted to carry no memory trace; `SOBRI_PEER_FOUNDATION` is asserted to still forbid «я сохранила»; and a Session with no `onIdleClose` is asserted to close cleanly. Phase 2 must retire those assertions **deliberately, in one place**, replacing each with its Phase 2 counterpart — not let them fail one by one and get patched away.
 
@@ -23,9 +23,11 @@ Status: claimed
 
 **Tasks:**
 
-- [ ] **T69.1** Replace each `memorystub.test.ts` guarantee with its Phase 2 counterpart, including the pinned tool list
-- [ ] **T69.2** Update `tools.ts`'s header comment and any Phase 1 "no memory" notes in core
-- [ ] **T69.3** End-to-end: message → reply → idle close → writer edit → next Session sees it
-- [ ] **T69.4** End-to-end cross-chat: Member Profile crosses; Diary and Chat Profile do not
-- [ ] **T69.5** Restart test: Profiles and Diary survive; Session transcript does not
-- [ ] **T69.6** Assert no mid-Session memory write tool is registered — recall-only mid-Session
+- [x] **T69.1** Replace each `memorystub.test.ts` guarantee with its Phase 2 counterpart, including the pinned tool list
+- [x] **T69.2** Update `tools.ts`'s header comment and any Phase 1 "no memory" notes in core
+- [x] **T69.3** End-to-end: message → reply → idle close → writer edit → next Session sees it
+- [x] **T69.4** End-to-end cross-chat: Member Profile crosses; Diary and Chat Profile do not
+- [x] **T69.5** Restart test: Profiles and Diary survive; Session transcript does not
+- [x] **T69.6** Assert no mid-Session memory write tool is registered — recall-only mid-Session
+
+**Implementation note:** Production already wired `createMemoryWriterIdleClose` in `packages/telegram/src/main.ts` (T66). T69 retires the T59 stub contract in `memorystub.test.ts` (Phase 2 counterparts + T69.6 recall-only mid-Session) and adds e2e coverage in `memoryintegration.test.ts` (T69.3–T69.5). `tools.ts` / `session.ts` headers now describe the shipped Phase 2 surface (T63–T69, T74–T77; T62 `wontfix`).
