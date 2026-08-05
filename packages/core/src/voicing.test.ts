@@ -1,0 +1,43 @@
+/**
+ * Voicing rules (T75). See .scratch/memory/issues/06-voicing-rules.md,
+ * spec/memory.md (Voicing), ADR 0009.
+ */
+import { describe, expect, test } from "bun:test";
+import { setCharacter } from "./character.ts";
+import { buildTurnInstructions } from "./sessionturn.ts";
+import {
+  buildTurnPolicy,
+  VOICING_POLICY,
+} from "./turnpolicy.ts";
+import { useMigratedStore } from "./test-helpers.ts";
+
+describe("T75.1 — voicing policy on conversational turns", () => {
+  test("policy block is non-empty Russian instruction text", () => {
+    expect(VOICING_POLICY.length).toBeGreaterThan(0);
+    expect(VOICING_POLICY).toContain("Память — что можно сказать");
+  });
+
+  test("message and callback turns carry it", () => {
+    expect(buildTurnPolicy("message")).toContain(VOICING_POLICY);
+    expect(buildTurnPolicy("callback")).toContain(VOICING_POLICY);
+  });
+
+  test("Reminder and Day Summary turns never carry it", () => {
+    expect(buildTurnPolicy("reminder")).not.toContain(VOICING_POLICY);
+    expect(buildTurnPolicy("deadline")).not.toContain(VOICING_POLICY);
+  });
+
+  const { freshStore } = useMigratedStore("voicing-t75-1");
+
+  test("assembled conversational instructions include the voicing block", async () => {
+    const store = await freshStore();
+    setCharacter(store, "chat-1", "hestia");
+    const instructions = buildTurnInstructions(store, {
+      kind: "message",
+      chatId: "chat-1",
+      memberId: "member-1",
+      text: "как дела?",
+    });
+    expect(instructions).toContain(VOICING_POLICY);
+  });
+});
