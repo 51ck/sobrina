@@ -160,6 +160,24 @@ export {
 export { createSobriTools, type SobriTools } from "./tools.ts";
 
 export {
+  withChatMemoryLock,
+  getMemberProfile,
+  writeMemberProfile,
+  getChatProfile,
+  writeChatProfile,
+  readDiaryDay,
+  appendDiaryNote,
+  replaceDiaryDay,
+  listRecentDiaryDays,
+  readDiaryRange,
+  MemoryRevisionConflictError,
+  type MemoryProfile,
+  type DiaryNote,
+  type DiaryDay,
+  type MemoryWriteOptions,
+} from "./memory.ts";
+
+export {
   resolveCheckInDay,
   type ChatDayResolution,
   type DayWriteAccess,
