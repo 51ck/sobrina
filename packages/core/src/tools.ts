@@ -2,6 +2,7 @@
  * Mastra tool bindings (T24, verbs only; T65 recall). See
  * .scratch/core/issues/15-mastra-tool-bindings.md,
  * .scratch/memory/issues/08-capped-recall-tool.md,
+ * .scratch/memory/issues/11-unstub-integration.md (T69),
  * architecture.md (Mastra placement; durable verbs vs agent),
  * spec/agent.md (conflict rule).
  *
@@ -21,10 +22,12 @@
  * fire a Deadline would let narrative bypass the ledger's own timing,
  * which is exactly what spec/agent.md's conflict rule rules out.
  *
- * Mid-Session memory **writes** stay absent (T66 — writer on Session
- * close only). T65 adds read-only `recall-diary` for conversational
- * turns, bound to the turn's chatId so the model cannot aim at another
- * chat. Reminder / Deadline turns omit it (spec/memory.md).
+ * Memory Phase 2 surface (T63–T69, T74–T77; agent T62 Diary Character
+ * mark is `wontfix`): mid-Session memory **writes** stay absent — the
+ * writer runs on Session idle close only (T66). Read-only `recall-diary`
+ * is registered for conversational turns, bound to the turn's chatId so
+ * the model cannot aim at another chat. Reminder / Deadline turns omit
+ * it (spec/memory.md).
  */
 import { correctCheckIn } from "./latefix.ts";
 import {

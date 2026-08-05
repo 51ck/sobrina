@@ -15,8 +15,9 @@
  * - Idle timeout (T20.1 locked at {@link SESSION_IDLE_TIMEOUT_MS}, mid
  *   of spec's ~5–10 minute range): any `getOrStart` / `runTurn` call
  *   resets it; on fire the Session closes and the memory-refactor hook
- *   runs (no-op by default — Phase 1 has no Profile/Diary to refactor
- *   yet, per spec/memory.md).
+ *   runs. Default is still a no-op (tests / callers that opt out);
+ *   production wires `createMemoryWriterIdleClose` (T66 / T69) as the
+ *   sole automatic Profile/Diary write path.
  *
  * Ephemeral turn/message history **is** stored here as of T73 (see
  * .scratch/phase1-gaps/issues/02-session-transcript-buffer.md): each
@@ -26,7 +27,8 @@
  * {@link SESSION_TRANSCRIPT_MAX_CHARS}. It dies with the Session — on
  * idle close a snapshot is handed to {@link MemoryRefactorHook} and the
  * ring is dropped; a process restart loses it outright, as
- * spec/session.md requires.
+ * spec/session.md requires. Durable memory (Member/Chat Profile, Diary)
+ * lives in the Store and survives restart (T63 / T69.5).
  */
 
 /** T20.1 — idle timeout, locked mid-range of spec/session.md's ~5–10 minute quiet window. */
