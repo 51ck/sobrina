@@ -35,7 +35,6 @@ import {
   seedSameCalendarChat,
   useMigratedStore,
 } from "./test-helpers.ts";
-import { buildTurnMemoryInjection } from "./turninjection.ts";
 
 afterEach(() => {
   resetChatMemoryLocksForTests();
@@ -140,41 +139,83 @@ describe("T69.3 — message → reply → idle close → writer → next Session
 describe("T69.4 — cross-chat Member Profile (ADR 0009)", () => {
   const { freshStore } = useMigratedStore("memory-cross");
 
-  test("Member Profile from chat A injects in chat B; A Diary/Chat Profile do not", async () => {
+  test("Member Profile written in chat A injects when speaking in chat B", async () => {
     const store = await freshStore();
-    seedSameCalendarChat(store, "chat-a");
+    const { todayKey } = seedSameCalendarChat(store, "chat-a");
     seedSameCalendarChat(store, "chat-b");
     const memberId = "m-cross";
+    const profileBody = "Аня, на ты. Готовится к суду.";
+    const chatABody = "В чате А шутят про баню";
+    const diaryABody = "в чате А говорили про ремонт";
 
-    await writeMemberProfile(
+    // Write path as production: Session in chat A → idle close → writer.
+    const hubA = new SessionHub({
+      idleTimeoutMs: 20,
+      onIdleClose: createMemoryWriterIdleClose({
+        store,
+        createWriter: fakeWriter({
+          memberEdits: [{ memberId, body: profileBody }],
+          chatProfileBody: chatABody,
+          diaryNote: diaryABody,
+        }),
+      }),
+    });
+    hubA.getOrStart("chat-a");
+    const runA = createMessageTurnRunner({
       store,
-      "chat-a",
+      model: "test/fake",
+      createAgent: fakeAgent("Ок."),
+      recorder: hubA,
+    });
+    await runA({
+      chatId: "chat-a",
       memberId,
-      "Аня, на ты. Готовится к суду.",
-    );
-    await writeChatProfile(store, "chat-a", "В чате А шутят про баню");
-    await appendDiaryNote(
-      store,
-      "chat-a",
-      "2026-08-04",
-      "в чате А говорили про ремонт",
-    );
-    await writeChatProfile(store, "chat-b", "В чате B коротко");
+      text: "скоро суд",
+    });
+    await sleep(60);
+    await awaitPendingMemoryWriters(2_000);
+    expect(getMemberProfile(store, memberId)?.body).toBe(profileBody);
 
-    const blocksB = buildTurnMemoryInjection({
+    // Chat B has its own Chat Profile + Diary — must not see A's.
+    await writeChatProfile(store, "chat-b", "В чате B коротко");
+    await appendDiaryNote(store, "chat-b", todayKey, "в чате B про погоду");
+
+    const hubB = new SessionHub();
+    hubB.getOrStart("chat-b");
+    const runB = createMessageTurnRunner({
       store,
+      model: "test/fake",
+      createAgent: fakeAgent("Привет."),
+      recorder: hubB,
+      readTranscript: (chatId) => hubB.readTranscript(chatId),
+    });
+    const replyB = await runB({
       chatId: "chat-b",
       memberId,
-      todayKey: "2026-08-05",
-      kind: "message",
+      text: "привет из другого чата",
     });
-    const joined = blocksB.join("\n\n");
+    expect(replyB.text).toBe("Привет.");
 
-    expect(joined).toContain("Аня, на ты. Готовится к суду.");
-    expect(joined).toContain("В чате B коротко");
-    expect(joined).not.toContain("В чате А шутят про баню");
-    expect(joined).not.toContain("ремонт");
-    expect(joined).not.toContain("Дневник");
+    // Same injection seam production bakes into createProductionAgentFactory.
+    const instructionsB = buildTurnInstructions(
+      store,
+      {
+        kind: "message",
+        chatId: "chat-b",
+        memberId,
+        text: "привет из другого чата",
+      },
+      new Date(`${todayKey}T15:00:00+03:00`),
+      { transcript: hubB.readTranscript("chat-b") },
+    );
+
+    expect(instructionsB).toContain(profileBody);
+    expect(instructionsB).toContain("В чате B коротко");
+    expect(instructionsB).toContain("в чате B про погоду");
+    expect(instructionsB).not.toContain(chatABody);
+    expect(instructionsB).not.toContain(diaryABody);
+    expect(instructionsB).not.toContain("ремонт");
+    expect(instructionsB).not.toContain("баню");
   });
 });
 

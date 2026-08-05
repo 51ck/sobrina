@@ -4,8 +4,8 @@
  * Phase 2 counterpart. See .scratch/memory/issues/11-unstub-integration.md,
  * spec/memory.md, ADR 0003 / ADR 0009.
  *
- * Individual slice/budget/writer tests live under T64–T68/T75–T77.
- * This file is the integration lock that used to prove absence.
+ * Slice/budget unit detail stays in T64–T68 suites; this file locks the
+ * Phase 2 counterparts of the old T59 absence contract.
  */
 import { afterEach, describe, expect, test } from "bun:test";
 import { joinChecklist } from "./checklist.ts";
@@ -21,13 +21,6 @@ import {
   writeMemberProfile,
 } from "./memory.ts";
 import {
-  CHAT_PROFILE_BUDGET_CHARS,
-  DIGEST_BUDGET_CHARS,
-  MEMBER_PROFILE_BUDGET_CHARS,
-  ROSTER_PER_MEMBER_BUDGET_CHARS,
-  SESSION_HISTORY_BUDGET_CHARS,
-} from "./memorybudget.ts";
-import {
   awaitPendingMemoryWriters,
   createMemoryWriterIdleClose,
   resetMemoryWriterStateForTests,
@@ -41,7 +34,6 @@ import {
 } from "./test-helpers.ts";
 import { createSobriTools } from "./tools.ts";
 import { TOOL_AUTHORITY_POLICY } from "./turnpolicy.ts";
-import { buildTurnMemoryInjection } from "./turninjection.ts";
 
 afterEach(() => {
   resetChatMemoryLocksForTests();
@@ -147,49 +139,6 @@ describe("T69.1 — turn injection replaces empty stub", () => {
     expect(filled).toContain("Серёга, на ты");
     expect(filled).toContain("суд завтра");
   });
-
-  test("injected slices stay inside per-slice budgets", async () => {
-    const store = await freshStore();
-    seedSameCalendarChat(store, "chat-1");
-    joinChecklist(store, "chat-1", "speaker");
-    await writeChatProfile(store, "chat-1", "чат ".repeat(20));
-    await writeMemberProfile(store, "chat-1", "speaker", "я ".repeat(40));
-    await appendDiaryNote(store, "chat-1", "2026-08-04", "день ".repeat(30));
-
-    const blocks = buildTurnMemoryInjection({
-      store,
-      chatId: "chat-1",
-      memberId: "speaker",
-      todayKey: "2026-08-05",
-      kind: "message",
-      transcript: [
-        { role: "member", memberId: "speaker", text: "hi", at: 1 },
-        { role: "sobri", text: "ok", at: 2 },
-      ],
-    });
-
-    const byPrefix = (prefix: string) =>
-      blocks.find((b) => b.startsWith(prefix)) ?? "";
-    expect(byPrefix("Профиль чата:").length).toBeLessThanOrEqual(
-      "Профиль чата:\n".length + CHAT_PROFILE_BUDGET_CHARS + 50,
-    );
-    expect(byPrefix("Профиль участника").length).toBeLessThanOrEqual(
-      "Профиль участника (говорящий):\n".length +
-        MEMBER_PROFILE_BUDGET_CHARS +
-        50,
-    );
-    expect(byPrefix("Дневник").length).toBeLessThanOrEqual(DIGEST_BUDGET_CHARS);
-    expect(byPrefix("Недавний разговор:").length).toBeLessThanOrEqual(
-      "Недавний разговор:\n".length + SESSION_HISTORY_BUDGET_CHARS + 20,
-    );
-    // Soft roster budget — one peer line when present.
-    const roster = byPrefix("Участники Чек-листа:");
-    if (roster !== "") {
-      expect(roster.length).toBeLessThanOrEqual(
-        "Участники Чек-листа:\n".length + ROSTER_PER_MEMBER_BUDGET_CHARS * 4,
-      );
-    }
-  });
 });
 
 describe("T69.1 — persistence narration still forbidden (T76 carve-out)", () => {
@@ -202,6 +151,14 @@ describe("T69.1 — persistence narration still forbidden (T76 carve-out)", () =
 
 describe("T69.1 — writer is sole automatic write path on idle close", () => {
   const { freshStore } = useMigratedStore("memorystub-idle");
+
+  test("default SessionHub (no onIdleClose) still closes cleanly on idle", async () => {
+    const hub = new SessionHub({ idleTimeoutMs: 20 });
+    hub.getOrStart("chat-noop");
+    expect(hub.size).toBe(1);
+    await sleep(50);
+    expect(hub.size).toBe(0);
+  });
 
   test("failing writer still closes Session and logs", async () => {
     const store = await freshStore();
