@@ -39,7 +39,7 @@ Four rules the whole board serves:
 | **T66** | Memory writer pass — own prompt, structured output, appends one Diary note, idempotent, guarded ← **resolved** |
 | **T67** | Save policy — keep/never lists, payload check, no label prose ← **resolved** |
 | **T75** | Voicing rules — who may hear what, on which turn, in which chat |
-| **T68** | Caps enforcement — compress on write, compact oldest, never reject the newest |
+| **T68** | Caps enforcement — compress on write, compact oldest, never reject the newest ← **resolved** |
 | **T65** | Capped recall — query + period → ≈3–5 short dated notes, Russian-tolerant matching |
 | **T76** | Forget path — remove it, leave no trace of the request |
 | **T77** | Observability — the counters Phase 3 needs to tune any of these numbers |
@@ -55,7 +55,7 @@ T74 member identity                      ← resolved
 T64 injection                              ← resolved
   → T66 writer pass  +  T67 save policy   ← resolved (shipped together)
   → T75 voicing rules
-  → T68 caps enforcement
+  → T68 caps enforcement                  ← resolved (lands so live chats won't persist over-budget text)
   → T65 recall                 (after the writer, so it is tuned on real prose)
   → T76 forget path            (reuses T65's matcher)
   → T77 observability
@@ -64,7 +64,7 @@ T64 injection                              ← resolved
 
 **T67 ships with T66, not after.** A live writer whose prompt lacks the never-list persists third-party facts and medical readings about real people, in a real recovery group, for however long the gap lasts. That is not a sequencing preference.
 
-**T68 may lag T66 by a commit, not by a release.** T66 can persist over-budget text until T68 lands; do not point a live chat at it before then.
+**T68 may lag T66 by a commit, not by a release.** T66 can persist over-budget text until T68 lands; do not point a live chat at it before then. **T68 is now resolved** — the over-budget persist gap is closed.
 
 ## Non-goals
 

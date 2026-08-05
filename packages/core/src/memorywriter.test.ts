@@ -10,6 +10,12 @@ import {
   resetChatMemoryLocksForTests,
   writeMemberProfile,
 } from "./memory.ts";
+import {
+  CHARS_PER_TOKEN,
+  DIARY_DAY_BUDGET_CHARS,
+  MEMBER_PROFILE_BUDGET_CHARS,
+  estimateTokens,
+} from "./memorybudget.ts";
 import { getMemberIdentity } from "./memberidentity.ts";
 import {
   applyMemoryWriterEdits,
@@ -441,5 +447,106 @@ describe("T66.10 — no mid-Session memory write tool", () => {
     for (const id of ids) {
       expect(id.toLowerCase()).not.toMatch(/profile|diary|memory|writer/);
     }
+  });
+});
+
+describe("T68.5 — caps on writer apply path", () => {
+  const { freshStore } = useMigratedStore("caps-apply");
+
+  test("repeated Profile writes stay under MEMBER budget; newest fact survives", async () => {
+    const store = await freshStore();
+    seedSameCalendarChat(store, "chat-caps");
+    const logs: Record<string, unknown>[] = [];
+    const log = (line: Record<string, unknown>) => {
+      logs.push(line);
+    };
+
+    let body = "база: держится";
+    for (let i = 0; i < 12; i += 1) {
+      body = `${body}\nфакт-${String(i)}: ${"п".repeat(80)}`;
+      await applyMemoryWriterEdits(
+        store,
+        "chat-caps",
+        "2026-08-05",
+        `sess:chat-caps:${String(i)}`,
+        {
+          memberEdits: [{ memberId: "m1", body }],
+          chatProfileBody: null,
+          diaryNote: null,
+        },
+        log,
+      );
+    }
+
+    const profile = getMemberProfile(store, "m1");
+    expect(profile).not.toBeNull();
+    expect(profile!.body.length).toBeLessThanOrEqual(MEMBER_PROFILE_BUDGET_CHARS);
+    expect(profile!.body).toContain("факт-11");
+    // Shared T64 estimator — persisted body fits injection budget.
+    expect(estimateTokens(profile!.body)).toBeLessThanOrEqual(
+      Math.ceil(MEMBER_PROFILE_BUDGET_CHARS / CHARS_PER_TOKEN),
+    );
+    // Never froze: every write applied something (no silent reject).
+    expect(profile!.revision).toBeGreaterThanOrEqual(12);
+  });
+
+  test("Diary compaction of one Day does not touch neighbour Days", async () => {
+    const store = await freshStore();
+    seedSameCalendarChat(store, "chat-day");
+    await appendDiaryNote(store, "chat-day", "2026-08-01", "сосед-утро", {
+      source: "sess:old:1",
+    });
+    await appendDiaryNote(store, "chat-day", "2026-08-01", "сосед-вечер", {
+      source: "sess:old:2",
+    });
+
+    const newest = "сегодняшний факт";
+    await applyMemoryWriterEdits(
+      store,
+      "chat-day",
+      "2026-08-05",
+      "sess:chat-day:1",
+      {
+        memberEdits: [],
+        chatProfileBody: null,
+        diaryNote: "срыв и выпил " + "а".repeat(1200),
+      },
+      () => {},
+    );
+    await applyMemoryWriterEdits(
+      store,
+      "chat-day",
+      "2026-08-05",
+      "sess:chat-day:2",
+      {
+        memberEdits: [],
+        chatProfileBody: null,
+        diaryNote: "ещё сорвался " + "б".repeat(1200),
+      },
+      () => {},
+    );
+    await applyMemoryWriterEdits(
+      store,
+      "chat-day",
+      "2026-08-05",
+      "sess:chat-day:3",
+      {
+        memberEdits: [],
+        chatProfileBody: null,
+        diaryNote: newest,
+      },
+      () => {},
+    );
+
+    const neighbour = readDiaryDay(store, "chat-day", "2026-08-01");
+    expect(neighbour.map((n) => n.body)).toEqual([
+      "сосед-утро",
+      "сосед-вечер",
+    ]);
+
+    const today = readDiaryDay(store, "chat-day", "2026-08-05");
+    expect(today[today.length - 1]!.body).toBe(newest);
+    const todayChars = today.reduce((s, n) => s + n.body.length, 0);
+    expect(todayChars).toBeLessThanOrEqual(DIARY_DAY_BUDGET_CHARS);
   });
 });
