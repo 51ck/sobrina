@@ -1,0 +1,55 @@
+/**
+ * Memory injection char budgets + shared token estimator (T64.1). See
+ * .scratch/memory/issues/03-turn-injection-budget.md, spec/memory.md
+ * (Injection), ADR 0003 / ADR 0007.
+ *
+ * Budgets are **characters**, not provider tokens. There is no tokenizer
+ * in the repo on purpose: `MODEL_ID` is swappable, and a BPE package
+ * would be wrong the moment the provider changes. One divisor converts
+ * for docs and for T68's "nothing persisted exceeds what injection would
+ * truncate" assertion — T64 and T68 must share this module.
+ *
+ * Starting numbers sit at the upper end of spec/memory.md's Phase-2
+ * ranges. Final tuning is Phase 3 ([.scratch/memory/backlog.md]).
+ */
+
+/**
+ * RU prose on o200k_base runs ~2.5–3.2 chars/token; 2.5 deliberately
+ * under-estimates capacity (over-estimates tokens) so a budget is never
+ * quietly exceeded.
+ */
+export const CHARS_PER_TOKEN = 2.5;
+
+/** Deterministic, provider-independent token estimate. Shared with T68. */
+export function estimateTokens(text: string): number {
+  return Math.ceil(text.length / CHARS_PER_TOKEN);
+}
+
+/** Speaker's Member Profile — ~300 tokens. Never truncated at read (T64.4). */
+export const MEMBER_PROFILE_BUDGET_CHARS = 750;
+
+/** Chat Profile — ~200 tokens. Never truncated at read (T64.4). */
+export const CHAT_PROFILE_BUDGET_CHARS = 500;
+
+/** Diary digest — ~600 tokens across the last few Days. Truncated at Day boundaries. */
+export const DIGEST_BUDGET_CHARS = 1500;
+
+/**
+ * Soft per-other-member roster line. Spec starts at ~15 tokens for a
+ * short known-gender line; unknown-gender copy is longer on purpose
+ * («род неизвестен, без родовых окончаний»), so the soft cap sits
+ * near ~40 tokens to avoid constant false alarms.
+ */
+export const ROSTER_PER_MEMBER_BUDGET_CHARS = 100;
+
+/**
+ * Max distinct Days considered for the digest window (spec: last 3–7).
+ * Over-budget drops whole oldest Days inside this window.
+ */
+export const DIGEST_MAX_DAYS = 7;
+
+/**
+ * Session history injection — aligned with T73's ring char cap so the
+ * injector never asks for more than the buffer already keeps.
+ */
+export const SESSION_HISTORY_BUDGET_CHARS = 8000;

@@ -29,6 +29,7 @@ import { createSobriAgent } from "./agent.ts";
 import { createSobriTools } from "./tools.ts";
 import { buildInstructionsForChat } from "./characterprompt.ts";
 import { buildTurnContext, buildTurnPolicy } from "./turnpolicy.ts";
+import { buildTurnMemoryInjection } from "./turninjection.ts";
 import {
   createAskWithOptions,
   REMINDER_DEFAULT_OPTIONS,
@@ -295,7 +296,12 @@ export function daySummaryFallbackTurn(
 export function createSummaryTurnRunner(
   deps: ReminderTurnRunnerDeps,
 ): (wake: ReminderWake) => Promise<TurnResult> {
-  const createAgent = createProductionAgentFactory(deps);
+  const createAgent = createProductionAgentFactory({
+    ...deps,
+    // T64.3 — hub already owns the ring; default the reader from it.
+    readTranscript:
+      deps.readTranscript ?? ((chatId) => deps.hub.readTranscript(chatId)),
+  });
   return (wake) =>
     runTurn(
       // T73.2 — the hub doubles as the recorder so the Summary lands in
@@ -319,7 +325,11 @@ export function createSummaryTurnRunner(
 export function createReminderTurnRunner(
   deps: ReminderTurnRunnerDeps,
 ): (wake: ReminderWake) => Promise<TurnResult> {
-  const createAgent = createProductionAgentFactory(deps);
+  const createAgent = createProductionAgentFactory({
+    ...deps,
+    readTranscript:
+      deps.readTranscript ?? ((chatId) => deps.hub.readTranscript(chatId)),
+  });
   return (wake) =>
     runTurn(
       // T73.2 — same buffer as the member turns that answer this Reminder
@@ -401,6 +411,13 @@ export function createMessageTurnRunner(
 export type ProductionAgentFactoryDeps = {
   readonly store: Store;
   readonly model: MastraModelConfig;
+  /**
+   * T64.3 — Session history reader (T73 ring). Optional: absent means
+   * no history block is injected (empty-memory shape for that slice).
+   */
+  readonly readTranscript?: (
+    chatId: string,
+  ) => readonly TranscriptEntry[];
 };
 
 /**
@@ -408,6 +425,9 @@ export type ProductionAgentFactoryDeps = {
  * core T24 tools. T53 layers the turn policy and this turn's tool-call
  * context on top of the Character block — in that order, so face voice
  * never reads as permission to skip the conflict rule.
+ *
+ * T64 — memory slices land between policy and turn-context ids (prefix
+ * cache: least-volatile first).
  */
 export function createProductionAgentFactory(
   deps: ProductionAgentFactoryDeps,
@@ -415,29 +435,46 @@ export function createProductionAgentFactory(
   return (event) =>
     createSobriAgent({
       model: deps.model,
-      instructions: buildTurnInstructions(deps.store, event),
+      instructions: buildTurnInstructions(deps.store, event, new Date(), {
+        transcript: deps.readTranscript?.(event.chatId),
+      }),
       tools: createSobriTools(deps.store),
     });
 }
 
+export type BuildTurnInstructionsOptions = {
+  readonly transcript?: readonly TranscriptEntry[];
+};
+
 /**
- * T53.1/T56.3 — Character block + this kind's turn policy + turn context,
- * in that order. `now` is injectable so a test can pin the Day key the
- * context states.
+ * T53.1/T56.3/T64 — Character → policy → memory slices → turn context.
+ * `now` is injectable so a test can pin the Day key the context states.
  */
 export function buildTurnInstructions(
   store: Store,
   event: SessionTurnEvent,
   now: Date = new Date(),
+  options: BuildTurnInstructionsOptions = {},
 ): string {
   const settings = getOrCreateChat(store, event.chatId);
+  const todayKey = computeDayKey(settings, now);
+  const memoryBlocks = buildTurnMemoryInjection({
+    store,
+    chatId: event.chatId,
+    memberId: event.memberId,
+    todayKey,
+    kind: event.kind,
+    transcript: options.transcript,
+    turnText: event.text,
+  });
   return [
     buildInstructionsForChat(store, event.chatId),
     ...buildTurnPolicy(event.kind),
+    ...memoryBlocks,
     buildTurnContext({
       chatId: event.chatId,
       memberId: event.memberId,
-      todayKey: computeDayKey(settings, now),
+      todayKey,
       timezone: settings.timezone,
     }),
   ].join("\n\n");

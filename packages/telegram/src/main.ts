@@ -131,7 +131,13 @@ export async function main(
       // (inbound.ts), so re-entering SessionHub.runTurn would deadlock.
       // T73.2 — `recorder` is the hub's append-only transcript face, not
       // the hub as a lock: it cannot re-enter runTurn.
-      runSessionTurn: createMessageTurnRunner({ store, model, recorder: sessionHub }),
+      runSessionTurn: createMessageTurnRunner({
+        store,
+        model,
+        recorder: sessionHub,
+        // T64.3 — inject T73 ring into turn instructions.
+        readTranscript: (chatId) => sessionHub.readTranscript(chatId),
+      }),
     }),
   });
 

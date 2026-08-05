@@ -1,6 +1,6 @@
 # T64 — Turn injection (speaker Profile + roster + Chat Profile + digest)
 
-Status: ready-for-agent
+Status: resolved
 
 **Problem:** Every agent turn needs stable context without an unbounded prompt. Four slices, each capped: the **speaker's** Member Profile in full, a one-line roster for the other Checklist members so nobody is misnamed or misgendered, the Chat Profile, and a digest derived on read from the last few Diary Days ([ADR 0007](../../../docs/adr/0007-dated-diary-capped-recall-memory-writer.md), [ADR 0009](../../../docs/adr/0009-member-profile-crosses-chats.md)). Loading every member's full Profile each turn is the rejected shape — in a six-person group it is the largest block in the prompt and it changes whenever anyone's Profile is edited.
 
@@ -20,10 +20,18 @@ Assembly order is fixed and tested, because prefix caching is live money on this
 
 **Tasks:**
 
-- [ ] **T64.1** Budget constants in one module, expressed in characters, with a single documented `estimateTokens` divisor shared with T68
-- [ ] **T64.2** Derived digest from the last N Days, notes joined in order, clock-free and deterministic (no stored digest)
-- [ ] **T64.3** Speaker's Member Profile + roster line + Chat Profile injection, each capped; Session history capped from T73's buffer
-- [ ] **T64.4** Deterministic oldest-first digest truncation at Day boundaries; Profiles never truncated at read — log instead
-- [ ] **T64.5** Fixed assembly order; a golden-prompt test asserting the order and byte-identical output across two calls on unchanged state
-- [ ] **T64.6** Turn-kind gating: `reminder` and `deadline` turns get no digest and no Diary material; extend agent T57's Summary trace assertion
-- [ ] **T64.7** Tests: empty memory injects nothing; over-budget truncates predictably; dates survive into the prompt; total budget respected across all slices plus history; a non-speaking member's full Profile never appears
+- [x] **T64.1** Budget constants in one module, expressed in characters, with a single documented `estimateTokens` divisor shared with T68
+- [x] **T64.2** Derived digest from the last N Days, notes joined in order, clock-free and deterministic (no stored digest)
+- [x] **T64.3** Speaker's Member Profile + roster line + Chat Profile injection, each capped; Session history capped from T73's buffer
+- [x] **T64.4** Deterministic oldest-first digest truncation at Day boundaries; Profiles never truncated at read — log instead
+- [x] **T64.5** Fixed assembly order; a golden-prompt test asserting the order and byte-identical output across two calls on unchanged state
+- [x] **T64.6** Turn-kind gating: `reminder` and `deadline` turns get no digest and no Diary material; extend agent T57's Summary trace assertion
+- [x] **T64.7** Tests: empty memory injects nothing; over-budget truncates predictably; dates survive into the prompt; total budget respected across all slices plus history; a non-speaking member's full Profile never appears
+
+## Implementation notes
+
+- `packages/core/src/memorybudget.ts` — `CHARS_PER_TOKEN = 2.5`, `estimateTokens`, starting char caps (upper end of spec ranges). Shared with T68.
+- `packages/core/src/turninjection.ts` — `buildTurnMemoryInjection` (+ digest/roster/history helpers). Digest window keyed by chat `todayKey`, not wall clock. Over-cap Profiles log `memory.injection.truncated{slice=…}` and still inject in full.
+- `buildTurnInstructions` (`sessionturn.ts`) assembly: Character → policy → memory blocks → turn-context ids. Session history from optional `readTranscript` (wired from `SessionHub` in telegram `main.ts` and Reminder/Summary runners).
+- Reminder / Deadline omit Diary digest; T57 Summary suite asserts deadline instructions carry no Diary leak.
+- Tests: `memorybudget.test.ts`, `turninjection.test.ts`, plus T64.6 case in `summaryturn.test.ts`.

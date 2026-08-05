@@ -3,7 +3,7 @@
  * .scratch/agent/issues/08-day-summary-narration.md, spec/stats.md (Voice),
  * spec/daily-rhythm.md (Day Summary).
  */
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { recordCheckIn } from "./checkin.ts";
 import { joinChecklist } from "./checklist.ts";
 import { closeDay, ensureOpenDay } from "./day.ts";
@@ -12,9 +12,14 @@ import {
   formatDaySummaryFallback,
   type DaySummaryFacts,
 } from "./daysummary.ts";
+import {
+  appendDiaryNote,
+  resetChatMemoryLocksForTests,
+} from "./memory.ts";
 import { SessionHub } from "./session.ts";
 import {
   buildSummaryTurnInput,
+  buildTurnInstructions,
   daySummaryFallbackTurn,
   runTurn,
   type SessionTurnAgent,
@@ -171,6 +176,37 @@ describe("T57.4 — a Summary turn over facts with slips", () => {
     expect(result.text).not.toBe("");
     expect(readsAsScoreboard(result.text)).toBe(false);
     expect(daySummaryFacts(store, CHAT, todayKey).quiet).toBe(true);
+  });
+});
+
+describe("T64.6 — Summary turn instructions carry no Diary material", () => {
+  const { freshStore } = useMigratedStore("summaryturn-no-diary");
+
+  afterEach(() => {
+    resetChatMemoryLocksForTests();
+  });
+
+  test("deadline instructions omit digest that could leak into the Summary", async () => {
+    const store = await freshStore();
+    await appendDiaryNote(
+      store,
+      CHAT,
+      "2026-08-04",
+      "Аня держится, хоть у неё суд",
+    );
+    const instructions = buildTurnInstructions(
+      store,
+      {
+        kind: "deadline",
+        chatId: CHAT,
+        text: buildSummaryTurnInput("2026-08-05"),
+      },
+      new Date("2026-08-05T20:00:00Z"),
+    );
+    expect(instructions).toContain(DAY_SUMMARY_POLICY);
+    expect(instructions).not.toContain("Дневник");
+    expect(instructions).not.toContain("Аня держится");
+    expect(instructions).not.toContain("суд");
   });
 });
 
