@@ -153,16 +153,6 @@ export const PROGRESS_POLICY = `
 `.trim();
 
 /**
- * T75 — what may be *said* from memory. See
- * .scratch/memory/issues/06-voicing-rules.md, spec/memory.md (Voicing),
- * ADR 0009, CONTEXT.md (Voicing).
- *
- * Storage is wide (Member Profile crosses chats); voicing is narrow.
- * This block is the load-bearing privacy layer — not polish. Conversational
- * turns only (see {@link buildTurnPolicy}): Reminder and Day Summary never
- * get Diary material injected (T64.6), so they do not need these rules.
- */
-/**
  * T65.5 — when to call recall before answering. Mirrors
  * {@link TOOL_AUTHORITY_POLICY}: tool first, then words. Conversational
  * turns only — Reminder / Deadline have no member speech to recall for.
@@ -175,6 +165,16 @@ export const RECALL_POLICY = `
 - Не зови recall на Напоминании или Сводке — там его нет. Не ищи записи другого чата.
 `.trim();
 
+/**
+ * T75 — what may be *said* from memory. See
+ * .scratch/memory/issues/06-voicing-rules.md, spec/memory.md (Voicing),
+ * ADR 0009, CONTEXT.md (Voicing).
+ *
+ * Storage is wide (Member Profile crosses chats); voicing is narrow.
+ * This block is the load-bearing privacy layer — not polish. Conversational
+ * turns only (see {@link buildTurnPolicy}): Reminder and Day Summary never
+ * get Diary material injected (T64.6), so they do not need these rules.
+ */
 export const VOICING_POLICY = `
 Память — что можно сказать (важнее вежливости и «полезного» ответа):
 - Только там, где человек сам это открыл. Тему из памяти можно озвучить в этом чате только если этот человек сам её здесь поднимал. Материал из другого чата здесь не существует, пока он сам не заговорил. Это правило абсолютное — его нельзя смягчить «для пользы» или «потому что спросили».

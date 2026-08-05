@@ -58,6 +58,19 @@ describe("T65.1 — normalized prefix matcher", () => {
     expect(byE.notes.length).toBe(1);
   });
 
+  test("inflected «триггеры» finds stored «триггер»", async () => {
+    const store = await freshStore();
+    await appendDiaryNote(
+      store,
+      "chat-1",
+      "2026-05-02",
+      "сам назвал триггер — ссора после работы",
+    );
+    const result = recallDiary(store, "chat-1", "триггеры");
+    expect(result.notes.length).toBe(1);
+    expect(result.notes[0]!.excerpt.toLowerCase()).toContain("триггер");
+  });
+
   test("period filter keeps only Days in range", async () => {
     const store = await freshStore();
     await appendDiaryNote(store, "chat-1", "2026-01-01", "старый суд");

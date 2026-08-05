@@ -239,13 +239,20 @@ function applyCaps(
   for (const { note, score } of ranked) {
     if (out.length >= RECALL_MAX_RESULTS) break;
 
-    let excerpt = windowAroundMatch(note.body, queryTokens);
     const remaining = RECALL_RESULT_BUDGET_CHARS - totalChars;
     if (remaining <= 0) break;
+
+    // Never head-truncate a window — that can drop the matched span
+    // (T65.2). Shrink the radius to fit, or skip the note.
+    let excerpt = windowAroundMatch(note.body, queryTokens);
     if (excerpt.length > remaining) {
-      excerpt = `${excerpt.slice(0, Math.max(0, remaining - 1))}…`;
+      const radius = Math.max(8, Math.floor((remaining - 2) / 2));
+      excerpt = windowAroundMatch(note.body, queryTokens, radius);
+      if (excerpt.length > remaining) {
+        continue;
+      }
     }
-    if (excerpt.length === 0) break;
+    if (excerpt.length === 0) continue;
 
     out.push({ dayKey: note.dayKey, excerpt, score });
     totalChars += excerpt.length;
