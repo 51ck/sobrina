@@ -338,3 +338,77 @@ describe("T77.5 — recall counters", () => {
     }
   });
 });
+
+/** Unique markers that must never appear in counter field values. */
+const PROSE_MARKERS = [
+  "ПРОЗА-ПРОФИЛЬ-УНИКАЛЬНАЯ",
+  "ПРОЗА-ДНЕВНИК-УНИКАЛЬНАЯ",
+  "ПРОЗА-ТРАНСКРИПТ-УНИКАЛЬНАЯ",
+  "ПРОЗА-ЗАПРОС-УНИКАЛЬНАЯ",
+] as const;
+
+function assertNoMemoryProse(lines: readonly Record<string, unknown>[]): void {
+  for (const line of lines) {
+    expect(line.counter).toBeDefined();
+    for (const [key, value] of Object.entries(line)) {
+      if (key === "counter") continue;
+      const asText = String(value);
+      for (const marker of PROSE_MARKERS) {
+        expect(asText).not.toContain(marker);
+      }
+    }
+  }
+}
+
+describe("T77.6 — counters on each path; no memory prose", () => {
+  const { freshStore } = useMigratedStore("t77-all");
+
+  test("writer + cap + injection + recall all emit; fields are metrics only", async () => {
+    const store = await freshStore();
+    const { todayKey } = seedSameCalendarChat(store, "chat-all");
+    const profileProse = PROSE_MARKERS[0];
+    const diaryProse = PROSE_MARKERS[1];
+    const transcriptProse = PROSE_MARKERS[2];
+    const recallQuery = PROSE_MARKERS[3];
+
+    await writeMemberProfile(store, "chat-all", "m1", profileProse);
+    await appendDiaryNote(store, "chat-all", todayKey, diaryProse);
+
+    const lines = captureCounters();
+
+    await runMemoryWriterPass(
+      writerDeps(
+        store,
+        fakeWriter({
+          memberEdits: [{ memberId: "m1", body: `${profileProse} ещё` }],
+          chatProfileBody: null,
+          diaryNote: `${diaryProse} ещё`,
+        }),
+      ),
+      {
+        chatId: "chat-all",
+        source: "sess:chat-all:1",
+        dayKey: todayKey,
+        transcript: [memberLine("m1", transcriptProse)],
+      },
+    );
+
+    buildTurnInstructions(store, {
+      kind: "message",
+      chatId: "chat-all",
+      memberId: "m1",
+      text: transcriptProse,
+    });
+
+    recallDiary(store, "chat-all", recallQuery);
+
+    const names = new Set(lines.map((l) => l.counter));
+    expect(names.has("memory.writer")).toBe(true);
+    expect(names.has("memory.cap")).toBe(true);
+    expect(names.has("memory.injection")).toBe(true);
+    expect(names.has("memory.injection.slice")).toBe(true);
+    expect(names.has("memory.recall")).toBe(true);
+
+    assertNoMemoryProse(lines);
+  });
+});
