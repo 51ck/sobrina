@@ -21,6 +21,7 @@ import {
   writeMemberProfile,
 } from "./memory.ts";
 import { MEMBER_PROFILE_BUDGET_CHARS } from "./memorybudget.ts";
+import { recallDiary } from "./memoryrecall.ts";
 import {
   buildTurnInstructions,
   cachedPromptTokensFromUsage,
@@ -303,5 +304,37 @@ describe("T77.4 — injection counters", () => {
         promptTokensDetails: { cachedTokens: 7 },
       }),
     ).toBe(7);
+  });
+});
+
+describe("T77.5 — recall counters", () => {
+  const { freshStore } = useMigratedStore("t77-recall");
+
+  test("hit and empty rates; never logs query/excerpt prose", async () => {
+    const store = await freshStore();
+    seedSameCalendarChat(store, "chat-r");
+    const body = "на суде держался спокойно";
+    await appendDiaryNote(store, "chat-r", "2026-08-01", body);
+
+    const lines = captureCounters();
+    const hit = recallDiary(store, "chat-r", "на суде");
+    expect(hit.empty).toBe(false);
+    const miss = recallDiary(store, "chat-r", "космонавт");
+    expect(miss.empty).toBe(true);
+
+    const recalls = lines.filter((l) => l.counter === "memory.recall");
+    expect(recalls).toHaveLength(2);
+    expect(recalls[0]!.empty).toBe(0);
+    expect(recalls[0]!.result_count).toBeGreaterThan(0);
+    expect(recalls[1]!.empty).toBe(1);
+    expect(recalls[1]!.result_count).toBe(0);
+    for (const line of recalls) {
+      expect(typeof line.latency_ms).toBe("number");
+      for (const v of Object.values(line)) {
+        expect(String(v)).not.toContain(body);
+        expect(String(v)).not.toContain("суде");
+        expect(String(v)).not.toContain("космонавт");
+      }
+    }
   });
 });
