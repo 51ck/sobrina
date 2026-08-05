@@ -100,15 +100,17 @@ export type MemoryWriterPassDeps = {
   readonly log?: (line: Record<string, unknown>) => void;
 };
 
-/** Rolling-day pass counts keyed by `${chatId}:${dayKey}`. */
-const passCounts = new Map<string, number>();
+/** Pass timestamps per chat — rolling 24h window (T66.7). */
+const passTimes = new Map<string, number[]>();
+
+const ROLLING_DAY_MS = 24 * 60 * 60 * 1000;
 
 /** In-flight writer promises — SIGTERM drains these (T66.9). */
 const pendingWriters = new Set<Promise<void>>();
 
 /** Test-only. */
 export function resetMemoryWriterStateForTests(): void {
-  passCounts.clear();
+  passTimes.clear();
   pendingWriters.clear();
 }
 
@@ -218,19 +220,18 @@ function defaultLog(line: Record<string, unknown>): void {
   console.log(JSON.stringify(line));
 }
 
-function rateCapKey(chatId: string, dayKey: string): string {
-  return `${chatId}:${dayKey}`;
+function underRateCap(chatId: string, nowMs: number): boolean {
+  const cutoff = nowMs - ROLLING_DAY_MS;
+  const kept = (passTimes.get(chatId) ?? []).filter((t) => t > cutoff);
+  passTimes.set(chatId, kept);
+  return kept.length < MEMORY_WRITER_MAX_PASSES_PER_DAY;
 }
 
-function underRateCap(chatId: string, dayKey: string): boolean {
-  const key = rateCapKey(chatId, dayKey);
-  const n = passCounts.get(key) ?? 0;
-  return n < MEMORY_WRITER_MAX_PASSES_PER_DAY;
-}
-
-function bumpRateCap(chatId: string, dayKey: string): void {
-  const key = rateCapKey(chatId, dayKey);
-  passCounts.set(key, (passCounts.get(key) ?? 0) + 1);
+function bumpRateCap(chatId: string, nowMs: number): void {
+  const cutoff = nowMs - ROLLING_DAY_MS;
+  const kept = (passTimes.get(chatId) ?? []).filter((t) => t > cutoff);
+  kept.push(nowMs);
+  passTimes.set(chatId, kept);
 }
 
 export function buildWriterUserPrompt(input: MemoryWriterInput): string {
@@ -569,7 +570,8 @@ export async function runMemoryWriterPass(
       });
       return;
     }
-    if (!underRateCap(ctx.chatId, ctx.dayKey)) {
+    const nowMs = (deps.now?.() ?? new Date()).getTime();
+    if (!underRateCap(ctx.chatId, nowMs)) {
       log({
         event: "memory.writer.skipped",
         chatId: ctx.chatId,
@@ -578,7 +580,7 @@ export async function runMemoryWriterPass(
       });
       return;
     }
-    bumpRateCap(ctx.chatId, ctx.dayKey);
+    bumpRateCap(ctx.chatId, nowMs);
 
     const input = buildMemoryWriterInput(deps.store, ctx);
     const writer = deps.createWriter(ctx);

@@ -59,8 +59,10 @@ export function writerPayloadViolatesPolicy(texts: readonly string[]): boolean {
  * these patterns are the archivist speaking as Sobri.
  */
 // `\b` is ASCII-word only — use a Unicode letter boundary for «я».
+// Covers common archivist slips; member-quoted «я …» in longer prose can
+// still false-positive — prefer third-person rewrite in the prompt.
 const FIRST_PERSON_SOBRI =
-  /(?:^|[^\p{L}])я\s+(?:обещал\S*|спрошу|спросил\S*|сохран\S*|записал\S*|напомнил\S*|открыт\S*)/iu;
+  /(?:^|[^\p{L}])я\s+(?:обещал\S*|отвеч\S*|узна\S*|спрошу|спросил\S*|сохран\S*|записал\S*|напомнил\S*|открыт\S*|сдела\S*|буд\S*)/iu;
 
 export function hasFirstPersonSobri(text: string): boolean {
   return FIRST_PERSON_SOBRI.test(text);

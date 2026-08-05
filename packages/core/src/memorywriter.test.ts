@@ -135,6 +135,13 @@ describe("T66.2 — schema + whole-payload policy reject", () => {
         diaryNote: "я обещала спросить у Ани",
       }),
     ).toBe("first_person_sobri");
+    expect(
+      rejectWriterEditsIfUnsafe({
+        memberEdits: [],
+        chatProfileBody: null,
+        diaryNote: "я отвечу завтра",
+      }),
+    ).toBe("first_person_sobri");
   });
 });
 
