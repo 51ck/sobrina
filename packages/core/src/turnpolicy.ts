@@ -162,6 +162,19 @@ export const PROGRESS_POLICY = `
  * turns only (see {@link buildTurnPolicy}): Reminder and Day Summary never
  * get Diary material injected (T64.6), so they do not need these rules.
  */
+/**
+ * T65.5 — when to call recall before answering. Mirrors
+ * {@link TOOL_AUTHORITY_POLICY}: tool first, then words. Conversational
+ * turns only — Reminder / Deadline have no member speech to recall for.
+ */
+export const RECALL_POLICY = `
+Вспоминание (recall) — прежде чем отвечать про прошлое:
+- Участник ссылается на прошлое, которого нет в дайджесте («помнишь», «я рассказывал», «в тот раз», «как тогда», «про суд») — сначала вызови recall-diary, потом слова.
+- В профиле чата есть «## указатели» на старую нить — это хлебные крошки: целься запросом в тему указателя, не игнорируй их.
+- Пустой результат — нормальный исход: честно скажи, что не нашла / не помню, и не выдумывай воспоминание.
+- Не зови recall на Напоминании или Сводке — там его нет. Не ищи Дневник другого чата.
+`.trim();
+
 export const VOICING_POLICY = `
 Память — что можно сказать (важнее вежливости и «полезного» ответа):
 - Только там, где человек сам это открыл. Тему из памяти можно озвучить в этом чате только если этот человек сам её здесь поднимал. Материал из другого чата здесь не существует, пока он сам не заговорил. Это правило абсолютное — его нельзя смягчить «для пользы» или «потому что спросили».
@@ -258,6 +271,8 @@ export function buildTurnPolicy(kind: SessionTurnKind): readonly string[] {
         DAY_RESOLUTION_POLICY,
         CHECK_IN_POLICY,
         PROGRESS_POLICY,
+        // T65.5 — before voicing: recall first when past is referenced.
+        RECALL_POLICY,
         // After Check-in / Progress: slip silence and "no goal beside a
         // count" must sit beside the dialogue rules that name those turns.
         VOICING_POLICY,
