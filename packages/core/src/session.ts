@@ -70,24 +70,42 @@ export type TranscriptEntry = {
 };
 
 /**
- * Invoked on idle close (T20.4). No-op by default in Phase 1 (no
- * Profile/Diary yet).
+ * Closing-Session identity for the memory writer (ADR 0008 `source`).
+ * Stable for the life of one Session entry; a retry replaces its own
+ * Diary note keyed by this string.
+ */
+export type SessionCloseMeta = {
+  readonly source: string;
+  readonly startedAt: number;
+};
+
+/**
+ * Invoked on idle close (T20.4). No-op by default until production wires
+ * the memory writer (T66).
  *
  * `transcript` is a **snapshot** (T73) taken before the Session entry is
  * deleted — by the time the hook runs the Session is already gone and
  * its ring is unreachable, so the hook holds the only remaining copy.
  * This is what Phase 2's memory writer consumes to summarise the recent
  * exchange. Oldest-first.
+ *
+ * `meta.source` is the writer's idempotency key (ADR 0008).
  */
 export type MemoryRefactorHook = (
   chatId: string,
   transcript: readonly TranscriptEntry[],
+  meta: SessionCloseMeta,
 ) => void | Promise<void>;
 
 export type SessionHubOptions = {
   readonly idleTimeoutMs?: number;
   readonly onIdleClose?: MemoryRefactorHook;
 };
+
+/** ADR 0008 — closing Session id used as Diary note `source`. */
+export function sessionSourceId(chatId: string, startedAt: number): string {
+  return `sess:${chatId}:${String(startedAt)}`;
+}
 
 type SessionEntry = {
   session: Session;
@@ -181,6 +199,16 @@ export class SessionHub {
     return this.entries.size;
   }
 
+  /**
+   * T66.9 — force-close every open Session (snapshot + hook), e.g. on
+   * SIGTERM before awaiting pending memory writers. Idle timers are
+   * cleared so a later tick cannot double-close.
+   */
+  async forceCloseAll(): Promise<void> {
+    const chatIds = [...this.entries.keys()];
+    await Promise.all(chatIds.map((chatId) => this.closeIdle(chatId)));
+  }
+
   private createEntry(chatId: string): SessionEntry {
     const entry: SessionEntry = {
       session: { chatId, startedAt: Date.now() },
@@ -201,9 +229,16 @@ export class SessionHub {
   private scheduleIdleClose(chatId: string): ReturnType<typeof setTimeout> {
     return setTimeout(() => {
       // A rejecting onIdleClose hook must not crash the hub or surface
-      // as an unhandled rejection — Phase 1's default hook is a no-op,
-      // this only matters once a caller supplies a real one.
-      this.closeIdle(chatId).catch(() => {});
+      // as an unhandled rejection. T66 — log rather than swallow silently.
+      this.closeIdle(chatId).catch((err: unknown) => {
+        console.log(
+          JSON.stringify({
+            event: "session.on_idle_close_failed",
+            chatId,
+            error: err instanceof Error ? err.message : String(err),
+          }),
+        );
+      });
     }, this.idleTimeoutMs);
   }
 
@@ -211,12 +246,15 @@ export class SessionHub {
   private async closeIdle(chatId: string): Promise<void> {
     const entry = this.entries.get(chatId);
     if (!entry) return;
+    clearTimeout(entry.idleTimer);
     // T73 — snapshot before the delete. The delete stays *ahead* of the
     // await on purpose (T20.4): a message arriving mid-close must start
     // a fresh Session rather than queue behind the closing one.
     const transcript = entry.transcript.slice();
+    const startedAt = entry.session.startedAt;
+    const source = sessionSourceId(chatId, startedAt);
     this.entries.delete(chatId);
-    await this.onIdleClose(chatId, transcript);
+    await this.onIdleClose(chatId, transcript, { source, startedAt });
   }
 }
 

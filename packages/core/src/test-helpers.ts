@@ -117,20 +117,9 @@ export function traceToolCalls<T extends Record<string, object>>(
   return { tools: traced, toolCalls };
 }
 
-const LEDGER_KEYWORDS = ["стрик", "заморозк", "трезв", "оступ", "чек-ин"];
-const GRACE_TOKEN_STATE = /заморозк\S*\s+(есть|нет)/i;
-
-/**
- * True when `text` asserts a ledger-owned fact: a number alongside a
- * ledger word, or a bare "заморозка есть/нет". Deliberately narrower
- * than "contains a digit" — a reply may say «в 21:00» or «1 января»
- * without claiming anything the ledger owns.
- */
-export function statesLedgerFact(text: string): boolean {
-  const lower = text.toLowerCase();
-  const mentionsLedger = LEDGER_KEYWORDS.some((word) => lower.includes(word));
-  return (mentionsLedger && /\d/.test(text)) || GRACE_TOKEN_STATE.test(lower);
-}
+/** Re-export — single heuristic shared with T67 writer payload gate. */
+export { statesLedgerFact } from "./ledgerfact.ts";
+import { statesLedgerFact } from "./ledgerfact.ts";
 
 /**
  * T53.3 fixture — the conflict-rule violation spec/agent.md forbids:
