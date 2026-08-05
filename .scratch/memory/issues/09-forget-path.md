@@ -1,6 +1,6 @@
 # T76 — Forget path
 
-Status: ready-for-agent
+Status: claimed
 
 **Problem:** In an accountability group «удали это», «не пиши про это», «это между нами» is not an edge case, and today there is no code path at all. Two things are broken independently:
 
