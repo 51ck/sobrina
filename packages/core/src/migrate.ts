@@ -137,6 +137,54 @@ CREATE TABLE IF NOT EXISTS grace_tokens (
       );
     },
   },
+  {
+    // T63.1/T63.2/T63.3 — Member Profile (member-keyed, crosses chats),
+    // Chat Profile (chat-scoped), Diary notes (chat + Day key + seq).
+    // Day key is deliberately NOT FK'd to `days` — a Session can close
+    // in a chat with no ledger Day. See ADR 0008, ADR 0009,
+    // .scratch/memory/issues/01-memory-schema-store-verbs.md.
+    id: "008",
+    up(db) {
+      db.exec(`
+CREATE TABLE IF NOT EXISTS member_profiles (
+  member_id TEXT PRIMARY KEY NOT NULL,
+  body TEXT NOT NULL DEFAULT '',
+  body_chars INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  revision INTEGER NOT NULL DEFAULT 0,
+  source TEXT
+);
+
+CREATE TABLE IF NOT EXISTS chat_profiles (
+  chat_id TEXT PRIMARY KEY NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+  body TEXT NOT NULL DEFAULT '',
+  body_chars INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  revision INTEGER NOT NULL DEFAULT 0,
+  source TEXT
+);
+
+CREATE TABLE IF NOT EXISTS diary_notes (
+  chat_id TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+  day_key TEXT NOT NULL,
+  seq INTEGER NOT NULL,
+  body TEXT NOT NULL,
+  body_chars INTEGER NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  revision INTEGER NOT NULL DEFAULT 0,
+  source TEXT,
+  PRIMARY KEY (chat_id, day_key, seq)
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS diary_notes_source_uidx
+  ON diary_notes (chat_id, day_key, source)
+  WHERE source IS NOT NULL;
+`);
+    },
+  },
 ];
 
 const MIGRATIONS_TABLE = `

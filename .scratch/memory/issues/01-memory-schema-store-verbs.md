@@ -1,6 +1,6 @@
 # T63 — Memory schema + store verbs
 
-Status: ready-for-agent
+Status: claimed
 
 **Problem:** Phase 1 ships no memory tables at all (core T10 ledger schema, agent T59 stub). Phase 2 needs three durable stores with two different keys — a **Member Profile keyed by member alone**, carried across every chat that member shares with Sobri ([ADR 0009](../../../docs/adr/0009-member-profile-crosses-chats.md)); a **Chat Profile** per chat; and a **Diary** of dated entries where a Day's content is an ordered list of appended notes rather than one rewritten blob ([ADR 0008](../../../docs/adr/0008-diary-append-notes-compact-on-cap.md)). The writer also runs outside every existing lock — `closeIdle` deletes the Session entry *before* awaiting the close hook (`packages/core/src/session.ts:126-129`), so T66's "reuse the per-chat mutex" is not satisfiable with the mutex that ticket means.
 
@@ -14,9 +14,9 @@ Status: ready-for-agent
 
 **Tasks:**
 
-- [ ] **T63.1** Migration (new id — never edit a shipped one, `isApplied` skips by id): Member Profile per member; Chat Profile per chat; Diary notes per `(chat, Day key, seq)`
-- [ ] **T63.2** Metadata columns beside the free-form body — `body_chars` (the budget unit, so T64/T68 need not re-measure), `created_at` / `updated_at`, `revision` for optimistic concurrency, and `source` (closing Session id) as the writer's idempotency key
-- [ ] **T63.3** Chat-scoped tables cascade from `chats(id)` like every other table; Day key deliberately unconstrained
+- [x] **T63.1** Migration (new id — never edit a shipped one, `isApplied` skips by id): Member Profile per member; Chat Profile per chat; Diary notes per `(chat, Day key, seq)` — migration `008`
+- [x] **T63.2** Metadata columns beside the free-form body — `body_chars` (the budget unit, so T64/T68 need not re-measure), `created_at` / `updated_at`, `revision` for optimistic concurrency, and `source` (closing Session id) as the writer's idempotency key
+- [x] **T63.3** Chat-scoped tables cascade from `chats(id)` like every other table; Day key deliberately unconstrained
 - [ ] **T63.4** Profile read/write verbs — member-keyed and chat-keyed, distinct signatures
 - [ ] **T63.5** Diary verbs: read-day-ordered / append-note / replace-day (compaction) / last-N-days / range
 - [ ] **T63.6** `withChatMemoryLock` wrapping every memory write verb
