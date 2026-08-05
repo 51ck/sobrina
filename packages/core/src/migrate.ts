@@ -185,6 +185,21 @@ CREATE UNIQUE INDEX IF NOT EXISTS diary_notes_source_uidx
 `);
     },
   },
+  {
+    // T74.1/T74.2 — identity strip on Member Profile (not a separate CRM
+    // table): Telegram display name / username, self-stated address form,
+    // grammatical gender. See ADR 0009,
+    // .scratch/memory/issues/02-member-identity.md.
+    id: "009",
+    up(db) {
+      db.exec(`
+ALTER TABLE member_profiles ADD COLUMN display_name TEXT;
+ALTER TABLE member_profiles ADD COLUMN username TEXT;
+ALTER TABLE member_profiles ADD COLUMN address_form TEXT;
+ALTER TABLE member_profiles ADD COLUMN gender TEXT NOT NULL DEFAULT 'unknown';
+`);
+    },
+  },
 ];
 
 const MIGRATIONS_TABLE = `

@@ -481,3 +481,21 @@ describe("T63.1/T63.2/T63.3 — memory schema migration 008", () => {
     expect(after.n).toBe(before.n);
   });
 });
+
+describe("T74.1 — member identity columns migration 009", () => {
+  const { freshStore } = useMigratedStore();
+
+  test("member_profiles has display_name, username, address_form, gender", async () => {
+    const store = await freshStore();
+    const cols = store.db
+      .query(`PRAGMA table_info('member_profiles')`)
+      .all() as Array<{ name: string; dflt_value: string | null }>;
+    const byName = Object.fromEntries(cols.map((c) => [c.name, c]));
+    expect(byName.display_name).toBeDefined();
+    expect(byName.username).toBeDefined();
+    expect(byName.address_form).toBeDefined();
+    expect(byName.gender).toBeDefined();
+    expect(byName.gender?.dflt_value).toBe("'unknown'");
+  });
+});
+

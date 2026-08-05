@@ -178,6 +178,19 @@ export {
 } from "./memory.ts";
 
 export {
+  getMemberIdentity,
+  touchMemberTelegramIdentity,
+  setMemberAddressForm,
+  setMemberGender,
+  listChatRoster,
+  formatRosterLine,
+  type MemberGender,
+  type MemberIdentity,
+  type RosterEntry,
+  type TelegramIdentityTouch,
+} from "./memberidentity.ts";
+
+export {
   resolveCheckInDay,
   type ChatDayResolution,
   type DayWriteAccess,
@@ -201,6 +214,7 @@ export {
 
 export {
   TOOL_AUTHORITY_POLICY,
+  MEMBER_GENDER_POLICY,
   DAY_RESOLUTION_POLICY,
   CHECK_IN_POLICY,
   REMINDER_VOICE_POLICY,

@@ -55,11 +55,11 @@ export type Session = {
 };
 
 /**
- * T73 — one line of the Session's ephemeral transcript. No
- * `displayName`: member names do not exist in this system yet (memory
- * board T74), and `kind` is deliberately absent too — `SessionTurnKind`
- * (sessionturn.ts) describes why a turn ran, not what was said, and
- * importing it here would make a module cycle.
+ * T73 — one line of the Session's ephemeral transcript. `kind` is
+ * deliberately absent — `SessionTurnKind` (sessionturn.ts) describes why
+ * a turn ran, not what was said, and importing it here would make a
+ * module cycle. Durable names live on the Member Profile identity strip
+ * (T74); the ring stays author-tagged by `memberId` only.
  */
 export type TranscriptEntry = {
   /** Absent = Sobri's own line, or a member the channel could not name. */
