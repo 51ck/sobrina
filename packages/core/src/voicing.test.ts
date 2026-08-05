@@ -70,3 +70,17 @@ describe("T75.3 — slip silence and third-party deflection", () => {
     expect(VOICING_POLICY).toContain("Не пересказывай чужой профиль");
   });
 });
+
+describe("T75.4 — speak-side ban on pattern and frequency claims", () => {
+  test("forbids live synthesis from the digest, distinct from T67 storage", () => {
+    expect(VOICING_POLICY).toContain("Никаких паттернов и частоты");
+    expect(VOICING_POLICY).toContain("синтезируя из дайджеста");
+    expect(VOICING_POLICY).toContain("вторая пятница подряд");
+  });
+
+  test("ledger stats on direct request stay allowed", () => {
+    expect(VOICING_POLICY).toContain(
+      "Статистика леджера по прямому запросу — можно",
+    );
+  });
+});
