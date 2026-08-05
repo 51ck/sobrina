@@ -185,10 +185,21 @@ export {
   MEMBER_PROFILE_BUDGET_CHARS,
   CHAT_PROFILE_BUDGET_CHARS,
   DIGEST_BUDGET_CHARS,
+  DIARY_DAY_BUDGET_CHARS,
   ROSTER_PER_MEMBER_BUDGET_CHARS,
   DIGEST_MAX_DAYS,
   SESSION_HISTORY_BUDGET_CHARS,
 } from "./memorybudget.ts";
+
+export {
+  ANTI_AMNESIA_KEEP_RATIO,
+  enforceProfileCap,
+  enforceDiaryDayCap,
+  isSlipEpisodeLine,
+  extractPreservationAnchors,
+  type ProfileCapResult,
+  type DiaryCapResult,
+} from "./memorycaps.ts";
 
 export {
   listDigestCandidateDays,

@@ -53,3 +53,10 @@ export const DIGEST_MAX_DAYS = 7;
  * injector never asks for more than the buffer already keeps.
  */
 export const SESSION_HISTORY_BUDGET_CHARS = 8000;
+
+/**
+ * Per-Day Diary sum of note bodies (T68.2). A busy group closes ~10–20
+ * Sessions/Day; starting guess leaves room for short notes, then
+ * compaction rewrites oldest notes only. Phase 3 tunes this.
+ */
+export const DIARY_DAY_BUDGET_CHARS = 2000;
