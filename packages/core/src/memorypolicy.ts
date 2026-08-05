@@ -18,7 +18,7 @@ const LABEL_PROSE_LINE =
 
 /** Settings-owned clock/face assertions — not casual mention of a Reminder. */
 const SETTINGS_VALUE =
-  /(?:настройк\S*\s*[:\-]\s*\S+|дедлайн\s+\d{1,2}:\d{2}|время\s+напоминания\s*[:\-]\s*\S+|персонаж\s*[:\-]\s*\S+)/i;
+  /(?:настройк\S*\s*[:-]\s*\S+|дедлайн\s+\d{1,2}:\d{2}|время\s+напоминания\s*[:-]\s*\S+|персонаж\s*[:-]\s*\S+)/i;
 
 /**
  * True when `text` is `ключ: значение` label prose the reply persona

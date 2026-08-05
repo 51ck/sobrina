@@ -36,8 +36,8 @@ Four rules the whole board serves:
 | **T63** | Schema + store verbs — Member Profile, Chat Profile, Diary notes per Day, per-chat memory lock |
 | **T74** | Member identity — display name, address form, grammatical gender |
 | **T64** | Turn injection — speaker's Profile + roster + Chat Profile + digest, char budgets, prompt assembly order, turn-kind gating |
-| **T66** | Memory writer pass — own prompt, structured output, appends one Diary note, idempotent, guarded |
-| **T67** | Save policy — keep/never lists, payload check, no label prose |
+| **T66** | Memory writer pass — own prompt, structured output, appends one Diary note, idempotent, guarded ← **resolved** |
+| **T67** | Save policy — keep/never lists, payload check, no label prose ← **resolved** |
 | **T75** | Voicing rules — who may hear what, on which turn, in which chat |
 | **T68** | Caps enforcement — compress on write, compact oldest, never reject the newest |
 | **T65** | Capped recall — query + period → ≈3–5 short dated notes, Russian-tolerant matching |
@@ -53,7 +53,7 @@ phase1-gaps T72–T73, T78–T79  ← resolved, other board
 T63 schema + store verbs + memory lock   ← resolved
 T74 member identity                      ← resolved
 T64 injection                              ← resolved
-  → T66 writer pass  +  T67 save policy   (ship together — see below)
+  → T66 writer pass  +  T67 save policy   ← resolved (shipped together)
   → T75 voicing rules
   → T68 caps enforcement
   → T65 recall                 (after the writer, so it is tuned on real prose)

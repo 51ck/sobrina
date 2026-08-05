@@ -124,7 +124,7 @@ export async function awaitPendingMemoryWriters(
   timeoutMs: number,
 ): Promise<boolean> {
   if (pendingWriters.size === 0) return true;
-  const all = Promise.allSettled([...pendingWriters]).then(() => true);
+  const all = Promise.allSettled(pendingWriters).then(() => true);
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([

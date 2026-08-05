@@ -1,6 +1,6 @@
 # T67 — Save policy (keep / never lists)
 
-Status: claimed
+Status: resolved
 
 **Problem:** Without an explicit policy the writer hoards: verbatim emotional messages, its own inferred "patterns" about a person, third-party gossip, medical readings. [memory.md](../../../spec/memory.md) now names both lists across two documents — person facts to the Member Profile, group facts to the Chat Profile — and they need to be enforced, not just documented.
 
@@ -22,10 +22,18 @@ Persistence narration stays forbidden — no «я сохранила», no permi
 
 **Tasks:**
 
-- [ ] **T67.1** Keep lists into the writer prompt, split by destination (Member Profile vs Chat Profile), worded as rules not suggestions
-- [ ] **T67.2** Trigger material stored at the member's own specificity — no category abstraction
-- [ ] **T67.3** Never-list, narrowed so running jokes and lore survive; member-reports-on-member and third-party exclusions stated explicitly
-- [ ] **T67.4** Member's stated intention stored distinctly from Sobri's own promise
-- [ ] **T67.5** Payload check rejecting ledger-shaped content and `ключ: значение` label prose, reusing `statesLedgerFact`'s heuristic
-- [ ] **T67.6** Persistence-narration ban re-asserted for the Phase 2 prompt set, with the T76 carve-out named
-- [ ] **T67.7** Deterministic tests: payload check rejects a streak number, a Grace Token state, a settings value, and label-shaped prose; no outbound line announces a save. Model-behaviour claims (paraphrase-generalisation, "always relapses on Fridays") belong to the eval harness in [backlog.md](../backlog.md) and are reported as a pass rate, not asserted as a green check here
+- [x] **T67.1** Keep lists into the writer prompt, split by destination (Member Profile vs Chat Profile), worded as rules not suggestions
+- [x] **T67.2** Trigger material stored at the member's own specificity — no category abstraction
+- [x] **T67.3** Never-list, narrowed so running jokes and lore survive; member-reports-on-member and third-party exclusions stated explicitly
+- [x] **T67.4** Member's stated intention stored distinctly from Sobri's own promise
+- [x] **T67.5** Payload check rejecting ledger-shaped content and `ключ: значение` label prose, reusing `statesLedgerFact`'s heuristic
+- [x] **T67.6** Persistence-narration ban re-asserted for the Phase 2 prompt set, with the T76 carve-out named
+- [x] **T67.7** Deterministic tests: payload check rejects a streak number, a Grace Token state, a settings value, and label-shaped prose; no outbound line announces a save. Model-behaviour claims (paraphrase-generalisation, "always relapses on Fridays") belong to the eval harness in [backlog.md](../backlog.md) and are reported as a pass rate, not asserted as a green check here
+
+## Implementation notes
+
+- `packages/core/src/ledgerfact.ts` — shared `statesLedgerFact` (was inline in `test-helpers.ts`).
+- `packages/core/src/memorypolicy.ts` — payload gate: ledger, settings values, label prose (`открыто:` allowlisted), first-person Sobri.
+- `packages/core/src/memorywriterprompt.ts` — keep/never rules + intention vs promise + T76 carve-out named.
+- `SOBRI_PEER_FOUNDATION` — forget ack carve-out named beside the persistence ban.
+- Tests: `memorypolicy.test.ts`.
