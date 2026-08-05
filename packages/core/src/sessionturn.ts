@@ -213,7 +213,7 @@ export async function runTurnHeld(
  * Only member-driven kinds are recorded. A `reminder` / `deadline` wake's
  * "input" is core's own instruction string
  * ({@link buildReminderTurnInput} / {@link buildSummaryTurnInput}) — nobody
- * said it, and the memory writer that consumes this window (Phase 2) would
+ * said it, and the memory writer that consumes this window (T66) would
  * read it as a member telling Sobri to write a Reminder. The wake is not
  * lost from the transcript: the Reminder / Summary text Sobri actually
  * posts is recorded as Sobri's own line, so the wake and the answers to
