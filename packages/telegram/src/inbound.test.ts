@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 import {
   SessionHub,
   createMessageTurnRunner,
+  getMemberIdentity,
+  setMemberAddressForm,
   type SessionTurnAgent,
   type TurnResult,
 } from "@sobri/core";
@@ -12,12 +14,14 @@ function messageEvent(
   chatId: number,
   text: string,
   chatType = "group",
+  extras: Partial<NormalizedInboundEvent> = {},
 ): NormalizedInboundEvent {
   return {
     kind: "message",
     chat: { id: chatId, type: chatType },
     userId: 1,
     text,
+    ...extras,
   };
 }
 
@@ -319,5 +323,55 @@ describe("T72 — Session turn inside the inbound turn hook does not deadlock", 
     );
 
     expect(order).toEqual(["first", "second"]);
+  });
+});
+
+describe("T74.1 — inbound captures Telegram display name", () => {
+  const { freshStore } = useMigratedStore("inbound-identity");
+
+  test("a name arrives from a plain message", async () => {
+    const store = await freshStore();
+    const sessionHub = new SessionHub();
+    await handleInboundEvent(
+      { store, sessionHub },
+      messageEvent(-100741, "привет", "group", {
+        userId: 42,
+        firstName: "Сергей",
+        username: "sergey",
+      }),
+    );
+
+    const identity = getMemberIdentity(store, "tg:user:42");
+    expect(identity?.displayName).toBe("Сергей");
+    expect(identity?.username).toBe("sergey");
+    expect(identity?.name).toBe("Сергей");
+    expect(identity?.gender).toBe("unknown");
+  });
+
+  test("Telegram name refresh never overwrites a self-stated address form", async () => {
+    const store = await freshStore();
+    const sessionHub = new SessionHub();
+    await handleInboundEvent(
+      { store, sessionHub },
+      messageEvent(-100742, "hi", "group", {
+        userId: 7,
+        firstName: "Сергей",
+      }),
+    );
+    await setMemberAddressForm(store, "tg:chat:-100742", "tg:user:7", "Серёга");
+    await handleInboundEvent(
+      { store, sessionHub },
+      messageEvent(-100742, "again", "group", {
+        userId: 7,
+        firstName: "Sergey",
+        username: "new_handle",
+      }),
+    );
+
+    const identity = getMemberIdentity(store, "tg:user:7");
+    expect(identity?.displayName).toBe("Sergey");
+    expect(identity?.username).toBe("new_handle");
+    expect(identity?.addressForm).toBe("Серёга");
+    expect(identity?.name).toBe("Серёга");
   });
 });
