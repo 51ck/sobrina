@@ -4,6 +4,9 @@
  * ADR 0009, spec/session.md.
  */
 import { afterEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   appendDiaryNote,
   getChatProfile,
@@ -20,12 +23,14 @@ import {
   type CreateMemoryWriter,
   type MemoryWriterEdits,
 } from "./memorywriter.ts";
+import { migrate } from "./migrate.ts";
 import { SessionHub } from "./session.ts";
 import {
   buildTurnInstructions,
   createMessageTurnRunner,
   type SessionTurnAgent,
 } from "./sessionturn.ts";
+import { openStore } from "./store.ts";
 import {
   seedSameCalendarChat,
   useMigratedStore,
@@ -170,5 +175,66 @@ describe("T69.4 — cross-chat Member Profile (ADR 0009)", () => {
     expect(joined).not.toContain("В чате А шутят про баню");
     expect(joined).not.toContain("ремонт");
     expect(joined).not.toContain("Дневник");
+  });
+});
+
+describe("T69.5 — restart: Profiles/Diary survive; Session transcript does not", () => {
+  test("close+reopen Store keeps memory; new SessionHub has empty transcript", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "sobri-memory-restart-"));
+    const path = join(dir, "test.db");
+    try {
+      const store1 = await openStore(path);
+      migrate(store1);
+      seedSameCalendarChat(store1, "chat-r");
+      const memberId = "m-restart";
+      await writeMemberProfile(
+        store1,
+        "chat-r",
+        memberId,
+        "Кирилл, на ты",
+      );
+      await writeChatProfile(store1, "chat-r", "В чате спокойно");
+      await appendDiaryNote(store1, "chat-r", "2026-08-04", "говорил про работу");
+
+      const hub1 = new SessionHub();
+      hub1.getOrStart("chat-r");
+      hub1.appendTranscript("chat-r", {
+        role: "member",
+        memberId,
+        text: "эфемерная реплика",
+        at: Date.now(),
+      });
+      expect(hub1.readTranscript("chat-r")).toHaveLength(1);
+      store1.close();
+
+      // Process-restart stand-in: same DB file, fresh Store + SessionHub.
+      const store2 = await openStore(path);
+      expect(getMemberProfile(store2, memberId)?.body).toBe("Кирилл, на ты");
+      expect(getChatProfile(store2, "chat-r")?.body).toBe("В чате спокойно");
+      expect(
+        readDiaryDay(store2, "chat-r", "2026-08-04").map((n) => n.body),
+      ).toEqual(["говорил про работу"]);
+
+      const hub2 = new SessionHub();
+      expect(hub2.size).toBe(0);
+      expect(hub2.readTranscript("chat-r")).toEqual([]);
+
+      const instructions = buildTurnInstructions(
+        store2,
+        {
+          kind: "message",
+          chatId: "chat-r",
+          memberId,
+          text: "привет",
+        },
+        new Date("2026-08-05T12:00:00+03:00"),
+      );
+      expect(instructions).toContain("Кирилл, на ты");
+      expect(instructions).toContain("говорил про работу");
+      expect(instructions).not.toContain("эфемерная реплика");
+      store2.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
